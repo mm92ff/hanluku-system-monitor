@@ -15,3 +15,4 @@ testing3.bmp
 pyinstaller.txt
 release_to_github.bat
 mini.txt
+delete_git_tag_debug.txt.log

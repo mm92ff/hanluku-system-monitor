@@ -2,9 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-The latest tagged version currently available in the repository is `v1.1.0-beta`.
+The latest tagged version currently available in the repository is `v1.1.1-beta`.
 
 ## [Unreleased]
+
+## [v1.1.1-beta] - 2026-03-22
 
 ### Changed
 

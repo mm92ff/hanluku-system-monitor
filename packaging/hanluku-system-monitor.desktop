@@ -6,6 +6,6 @@ Comment=Customizable system-monitor overlay
 Exec=hanluku-system-monitor
 Icon=hanluku-system-monitor
 Terminal=false
-Categories=System;Monitor;Utility;
+Categories=System;Monitor;
 Keywords=system;monitor;cpu;gpu;temperature;
 StartupNotify=true

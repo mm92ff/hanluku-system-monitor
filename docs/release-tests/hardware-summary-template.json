@@ -1,0 +1,20 @@
+{
+  "passed": false,
+  "version": "MAJOR.MINOR.PATCH",
+  "passed_profiles": [],
+  "required_profiles": [
+    "cpu-no-discrete-gpu",
+    "nvidia",
+    "amd-dgpu",
+    "amd-apu",
+    "intel-gpu",
+    "multi-gpu"
+  ],
+  "beta_required_profiles": [
+    "cpu-no-discrete-gpu",
+    "one-of:nvidia,amd-dgpu"
+  ],
+  "profile_evidence": {},
+  "artifact_references": [],
+  "notes": "Nur nach realen Hardwareläufen auf passed=true setzen."
+}

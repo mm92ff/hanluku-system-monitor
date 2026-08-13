@@ -16,6 +16,25 @@ scripts/run-dev-linux.sh
 
 Das Startskript entfernt ein eventuell geerbtes `LD_LIBRARY_PATH`, weil fremde Qt-Bibliotheken (beispielsweise aus wissenschaftlichen SDKs) andernfalls mit dem gebündelten PySide6 kollidieren können.
 
+Nach der Einrichtung stehen im Projekt-Root zwei anklickbare Starter bereit:
+
+- `start-hanluku-system-monitor.desktop` erstellt bei Bedarf automatisch die
+  lokale `.venv`, installiert die Laufzeitabhängigkeiten und startet die GUI.
+- `create-project-backup.desktop` öffnet ein Terminal und erstellt über
+  `create-project-backup.sh` eine geprüfte Projektsicherung samt Git-Historie.
+
+Bei GNOME, KDE oder einem Dateimanager kann beim ersten Doppelklick die explizite
+Freigabe als vertrauenswürdiger Starter erforderlich sein. Das Backup-Archiv ist
+nicht verschlüsselt und sollte anschließend an einen geschützten Ort verschoben
+werden. Build-Ausgaben, Cache-Verzeichnisse, virtuelle Umgebungen und ältere
+Backup-Archive werden ausgeschlossen.
+
+Die automatische Einrichtung benötigt Python 3.11 oder neuer samt `venv`-Modul
+und beim ersten Lauf eine Internetverbindung für noch nicht lokal verfügbare
+Python-Pakete. Das Launcher-Protokoll liegt unter
+`~/.cache/Hanluku-system-monitor/launcher.log` beziehungsweise unter dem durch
+`XDG_CACHE_HOME` vorgegebenen Pfad.
+
 ## Sensorquellen
 
 - `linux_hwmon`: liest `/sys/class/hwmon` ohne Root-Rechte und normalisiert Kernel-Einheiten.

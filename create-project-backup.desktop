@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Hanluku-Projekt sichern
+Comment=Vollständige Projektsicherung mit Git-Historie erstellen
+Exec=python3 -c "import os,sys;name='create-project-backup.desktop';paths=[*sys.argv[1:],os.path.join(os.getcwd(),name),os.environ.get('GIO_LAUNCHED_DESKTOP_FILE','')];source=next((p for p in paths if p and os.path.basename(p)==name and os.path.isfile(p)),None);assert source,'Backup-Starterpfad nicht gefunden';root=os.path.dirname(os.path.abspath(source));os.chdir(root);os.execl('/bin/bash','bash',os.path.join(root,'create-project-backup.sh'),'--pause')" %k
+Icon=document-save
+Terminal=true
+Categories=Utility;
+Keywords=hanluku;project;backup;archive;git;
+StartupNotify=false

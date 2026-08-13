@@ -7,6 +7,8 @@ tools/
 *.egg-info/
 .coverage
 htmlcov/
+.launcher-test-results/
+test-results/
 *.pyc
 *.bat
 # Example: use !release_to_github.bat below this line to re-include that file.

@@ -49,10 +49,11 @@ echo Running project backup self-test...
     -xr!build -xr!dist ^
     -xr!__pycache__ -xr!.pytest_cache -xr!.mypy_cache -xr!.ruff_cache ^
     -xr!.tox -xr!.nox -xr!.hypothesis -xr!htmlcov ^
+    -xr!.launcher-test-results -xr!test-results ^
     -xr!.venv -xr!venv -xr!env -xr!*.egg-info ^
     -xr!*.pyc -xr!*.pyo -xr!.coverage -xr!coverage.xml ^
     -xr!*.log -xr!*.lnk -xr!*.exe ^
-    -xr!*.7z -xr!*.zip -xr!*.rar ^
+    -xr!*.7z -xr!*.zip -xr!*.rar -xr!*.tar.gz -xr!*.tgz -xr!*.partial ^
     -xr!.DS_Store -xr!Thumbs.db
 if errorlevel 1 goto :archive_failed
 
@@ -86,7 +87,10 @@ for %%R in (
     "packaging\windows.spec"
     "packaging\linux.spec"
     "start-hanluku-system-monitor.bat"
+    "start-hanluku-system-monitor.desktop"
     "create-project-backup.bat"
+    "create-project-backup.sh"
+    "create-project-backup.desktop"
     "__bat_scripts\build_exe.bat"
     "src\hanluku_system_monitor\core\main_window.py"
     "src\hanluku_system_monitor\ui\ui_manager.py"
@@ -104,7 +108,7 @@ for %%R in (
     )
 )
 
-powershell.exe -NoProfile -Command "$bad = Get-Content -LiteralPath $env:LIST_FILE | Where-Object { $_ -match '^Path = (?![A-Za-z]:[\\/])(?:(?:.*\\)?(?:build|dist|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.tox|\.nox|\.hypothesis|htmlcov|\.venv|venv|env|[^\\]+\.egg-info)(?:\\|$)|.*(?:\.pyc|\.pyo|\.log|\.lnk|\.exe|\.7z|\.zip|\.rar)$|(?:.*\\)?(?:\.coverage|coverage\.xml)$)' }; if ($bad) { $bad | Select-Object -First 20; exit 1 }"
+powershell.exe -NoProfile -Command "$bad = Get-Content -LiteralPath $env:LIST_FILE | Where-Object { $_ -match '^Path = (?![A-Za-z]:[\\/])(?:(?:.*\\)?(?:build|dist|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.tox|\.nox|\.hypothesis|htmlcov|\.launcher-test-results|test-results|\.venv|venv|env|[^\\]+\.egg-info)(?:\\|$)|.*(?:\.pyc|\.pyo|\.log|\.lnk|\.exe|\.7z|\.zip|\.rar|\.tar\.gz|\.tgz|\.partial)$|(?:.*\\)?(?:\.coverage|coverage\.xml)$)' }; if ($bad) { $bad | Select-Object -First 20; exit 1 }"
 if errorlevel 1 goto :found_excluded_entry
 
 del /q "%LIST_FILE%" >nul 2>&1

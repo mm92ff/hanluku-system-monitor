@@ -1,0 +1,9 @@
+{
+  "language": "english",
+  "custom_sensors": {
+    "legacy_cpu": {
+      "identifier": "/cpu/0/temperature/0",
+      "display_name": "Legacy CPU"
+    }
+  }
+}

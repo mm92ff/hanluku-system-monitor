@@ -31,7 +31,9 @@ def test_linux_artifact_starts_and_contains_no_windows_runtime(tmp_path):
     assert list(bundle_root.rglob("THIRD_PARTY_NOTICES.md"))
     assert list(bundle_root.rglob("LICENSE"))
 
-    for provider_name in ("auto", "null"):
+    outside_cwd = tmp_path / "outside bundle cwd"
+    outside_cwd.mkdir()
+    for provider_name in ("auto", "null", "fake"):
         config_home = tmp_path / provider_name
         config_home.mkdir()
         environment = os.environ.copy()
@@ -40,11 +42,11 @@ def test_linux_artifact_starts_and_contains_no_windows_runtime(tmp_path):
             "XDG_CONFIG_HOME": str(config_home),
             "HANLUKU_SMOKE_TEST_MS": "1500",
             "HANLUKU_HARDWARE_PROVIDER": provider_name,
+            "LD_LIBRARY_PATH": "/intentionally/incompatible/qt/path",
         })
-        environment.pop("LD_LIBRARY_PATH", None)
         completed = subprocess.run(
             [str(executable)],
-            cwd=bundle_root,
+            cwd=outside_cwd,
             env=environment,
             timeout=10,
             check=False,

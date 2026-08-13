@@ -1,0 +1,12 @@
+{
+  "passed": false,
+  "version": "MAJOR.MINOR.PATCH",
+  "duration_seconds": 0,
+  "hardware_report": "",
+  "crash_count": null,
+  "rss_growth_mb": null,
+  "open_handle_growth": null,
+  "success_rate": null,
+  "resource_growth_assessment": "open",
+  "notes": "Stable benötigt mindestens 28800 Sekunden und einen bestandenen Lauf."
+}

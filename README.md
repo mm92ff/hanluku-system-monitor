@@ -14,6 +14,26 @@ python3 -m venv .venv
 scripts/run-dev-linux.sh
 ```
 
+Die GUI kann auch direkt per Doppelklick auf
+`start-hanluku-system-monitor.desktop` im Projekt-Root gestartet werden. Fehlt
+`.venv`, erstellt der Starter die Umgebung automatisch mit Python 3.11 oder
+neuer und installiert das Projekt samt Laufzeitabhängigkeiten. Fortschritt und
+Fehler werden per Desktop-Benachrichtigung gemeldet; Details stehen unter
+`~/.cache/Hanluku-system-monitor/launcher.log`. Je nach Desktop-Umgebung muss die
+Datei beim ersten Start als vertrauenswürdig markiert beziehungsweise „Start
+erlauben“ gewählt werden.
+
+Eine vollständige, ungefilterte Projektsicherung ohne Build-Ausgaben, Caches und
+lokale virtuelle Umgebung erstellt `create-project-backup.desktop`. Das dahinter
+liegende Skript kann auch direkt ausgeführt werden:
+
+```bash
+./create-project-backup.sh
+```
+
+Das unverschlüsselte `.tar.gz`-Archiv wird im Projekt-Root abgelegt und nach der
+Erstellung geprüft. Es enthält auch `.git` und nicht committete Änderungen.
+
 Run the test suite with:
 
 ```bash

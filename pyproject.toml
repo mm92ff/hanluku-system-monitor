@@ -33,6 +33,7 @@ dependencies = [
 dev = [
     "build>=1.2,<2",
     "pytest>=8,<10",
+    "pytest-cov>=6,<8",
     "pytest-qt>=4.4,<5",
     "pyinstaller>=6.10,<7",
 ]

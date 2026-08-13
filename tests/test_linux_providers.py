@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import gc
 from pathlib import Path
+import tracemalloc
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +19,7 @@ from hanluku_system_monitor.hardware.models import (
 )
 from hanluku_system_monitor.hardware.provider import HardwareProvider
 from hanluku_system_monitor.hardware.providers.amd_gpu import AmdGpuProvider
+from hanluku_system_monitor.hardware.providers import linux_composite
 from hanluku_system_monitor.hardware.providers.linux_composite import LinuxCompositeProvider
 from hanluku_system_monitor.hardware.providers.linux_hwmon import LinuxHwmonProvider
 from hanluku_system_monitor.hardware.providers.nvidia_nvml import NvidiaNvmlProvider
@@ -106,6 +109,93 @@ def test_hwmon_read_failure_is_isolated(tmp_path):
     assert sensor.id in snapshot.errors
 
 
+def test_hwmon_refresh_tracks_hotplug_and_removed_sensor_files(tmp_path):
+    root = tmp_path / "hwmon"
+    first_device = tmp_path / "devices" / "cpu0"
+    first_device.mkdir(parents=True)
+    first = _create_hwmon(root, "hwmon0", first_device)
+    _write(first / "name", "k10temp")
+    _write(first / "temp1_label", "Tctl")
+    _write(first / "temp1_input", 51000)
+
+    provider = LinuxHwmonProvider((root,))
+    first_catalog = provider.start()
+    removed_sensor = first_catalog.sensors[0]
+    (first / "temp1_input").unlink()
+
+    failed_snapshot = provider.read()
+    assert removed_sensor.id in failed_snapshot.errors
+    assert removed_sensor.id not in failed_snapshot.values
+
+    second_device = tmp_path / "devices" / "nvme0"
+    second_device.mkdir(parents=True)
+    second = _create_hwmon(root, "hwmon1", second_device)
+    _write(second / "name", "nvme")
+    _write(second / "temp1_label", "Composite")
+    _write(second / "temp1_input", 43000)
+
+    refreshed = provider.refresh()
+    assert removed_sensor.id not in {sensor.id for sensor in refreshed.sensors}
+    assert refreshed.sensors_by_role(MetricRole.STORAGE_TEMP)
+    assert len(provider.read().values) == 1
+
+
+def test_hwmon_empty_and_extreme_values_do_not_block_healthy_sensor(tmp_path):
+    root = tmp_path / "hwmon"
+    device = tmp_path / "devices" / "cpu"
+    device.mkdir(parents=True)
+    hwmon = _create_hwmon(root, "hwmon0", device)
+    _write(hwmon / "name", "coretemp")
+    _write(hwmon / "temp1_input", "")
+    _write(hwmon / "fan1_input", 999999)
+
+    provider = LinuxHwmonProvider((root,))
+    catalog = provider.start()
+    snapshot = provider.read()
+    temperature = next(sensor for sensor in catalog.sensors if sensor.kind == SensorKind.TEMPERATURE)
+    fan = next(sensor for sensor in catalog.sensors if sensor.kind == SensorKind.FAN)
+
+    assert temperature.id in snapshot.errors
+    assert snapshot.values[fan.id] == 999999
+
+
+def test_hwmon_permission_denial_is_reported_without_blocking_healthy_sensor(
+    tmp_path,
+    monkeypatch,
+):
+    root = tmp_path / "hwmon"
+    device = tmp_path / "devices" / "cpu"
+    device.mkdir(parents=True)
+    hwmon = _create_hwmon(root, "hwmon0", device)
+    _write(hwmon / "name", "coretemp")
+    denied_path = hwmon / "temp1_input"
+    healthy_path = hwmon / "fan1_input"
+    _write(denied_path, 50000)
+    _write(healthy_path, 1200)
+    provider = LinuxHwmonProvider((root,))
+    catalog = provider.start()
+    denied_sensor = next(
+        sensor for sensor in catalog.sensors if sensor.kind == SensorKind.TEMPERATURE
+    )
+    healthy_sensor = next(
+        sensor for sensor in catalog.sensors if sensor.kind == SensorKind.FAN
+    )
+    original_read_text = Path.read_text
+
+    def permission_aware_read(path, *args, **kwargs):
+        if path == denied_path:
+            raise PermissionError("simulated permission denial")
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", permission_aware_read)
+    snapshot = provider.read()
+
+    assert denied_sensor.id in snapshot.errors
+    assert "permission" in snapshot.errors[denied_sensor.id].message.lower()
+    assert snapshot.values[healthy_sensor.id] == 1200
+    assert any("permission" in error.lower() for error in provider.diagnostics().errors)
+
+
 class FakeNvml:
     NVML_TEMPERATURE_GPU = 0
     NVML_CLOCK_GRAPHICS = 1
@@ -177,6 +267,19 @@ def test_nvml_provider_discovers_and_reads_supported_metrics():
     assert nvml.stopped == 1
 
 
+def test_nvml_repeated_start_close_balances_native_resources():
+    nvml = FakeNvml()
+    provider = NvidiaNvmlProvider(nvml)
+
+    for _ in range(100):
+        assert provider.start().sensors
+        provider.close()
+        provider.close()
+
+    assert nvml.started == 100
+    assert nvml.stopped == 100
+
+
 def test_nvml_omits_individually_unsupported_sensor():
     class PartialNvml(FakeNvml):
         def nvmlDeviceGetPowerUsage(self, handle):
@@ -186,6 +289,46 @@ def test_nvml_omits_individually_unsupported_sensor():
     catalog = provider.start()
     assert not catalog.sensors_by_role(MetricRole.GPU_POWER)
     assert catalog.sensors_by_role(MetricRole.GPU_CORE_TEMP)
+
+
+def test_nvml_initialization_failure_is_diagnostic_and_close_is_safe():
+    class UnavailableNvml(FakeNvml):
+        def nvmlInit(self):
+            raise RuntimeError("driver/library mismatch")
+
+    nvml = UnavailableNvml()
+    provider = NvidiaNvmlProvider(nvml)
+
+    assert provider.start() == HardwareCatalog()
+    assert "driver/library mismatch" in provider.diagnostics().errors[0]
+    provider.close()
+    assert nvml.stopped == 0
+
+
+def test_nvml_lost_device_isolated_per_read_and_refreshes_to_empty_catalog():
+    class RemovableNvml(FakeNvml):
+        def __init__(self):
+            super().__init__()
+            self.available = True
+
+        def nvmlDeviceGetCount(self):
+            return 1 if self.available else 0
+
+        def nvmlDeviceGetTemperature(self, handle, sensor):
+            if not self.available:
+                raise RuntimeError("GPU was removed")
+            return super().nvmlDeviceGetTemperature(handle, sensor)
+
+    nvml = RemovableNvml()
+    provider = NvidiaNvmlProvider(nvml)
+    temperature = provider.start().sensors_by_role(MetricRole.GPU_CORE_TEMP)[0]
+    nvml.available = False
+
+    snapshot = provider.read([temperature.id])
+    assert temperature.id in snapshot.errors
+    assert "removed" in snapshot.errors[temperature.id].message
+    assert provider.refresh() == HardwareCatalog()
+    assert provider.read().values == {}
 
 
 def test_amd_provider_reads_drm_and_hwmon_metrics(tmp_path):
@@ -245,6 +388,55 @@ def test_amd_apu_partial_sysfs_uses_dpm_clock_files(tmp_path):
     memory_clock = catalog.sensors_by_role(MetricRole.GPU_MEMORY_CLOCK)[0]
     assert snapshot.values[core_clock.id] == pytest.approx(2200.0)
     assert snapshot.values[memory_clock.id] == pytest.approx(800.0)
+
+
+def test_amd_invalid_dpm_channel_is_omitted_and_runtime_loss_is_isolated(tmp_path):
+    drm = tmp_path / "drm"
+    device = drm / "card0" / "device"
+    device.mkdir(parents=True)
+    driver = tmp_path / "drivers" / "amdgpu"
+    driver.mkdir(parents=True)
+    (device / "driver").symlink_to(driver, target_is_directory=True)
+    _write(device / "pp_dpm_sclk", "0: unavailable\n")
+    _write(device / "pp_dpm_mclk", "0: 900Mhz *\n")
+    _write(device / "gpu_busy_percent", 17)
+
+    provider = AmdGpuProvider(drm)
+    catalog = provider.start()
+    assert not catalog.sensors_by_role(MetricRole.GPU_CORE_CLOCK)
+    memory_clock = catalog.sensors_by_role(MetricRole.GPU_MEMORY_CLOCK)[0]
+
+    _write(device / "pp_dpm_mclk", "temporarily unavailable")
+    snapshot = provider.read()
+    load = catalog.sensors_by_role(MetricRole.GPU_LOAD)[0]
+    assert snapshot.values[load.id] == 17
+    assert memory_clock.id in snapshot.errors
+
+
+def test_amd_refresh_tracks_multiple_cards_and_hot_unplug(tmp_path):
+    drm = tmp_path / "drm"
+    driver = tmp_path / "drivers" / "amdgpu"
+    driver.mkdir(parents=True)
+    for index in range(2):
+        device = drm / f"card{index}" / "device"
+        device.mkdir(parents=True)
+        (device / "driver").symlink_to(driver, target_is_directory=True)
+        _write(device / "unique_id", f"gpu-{index}")
+        _write(device / "gpu_busy_percent", index + 10)
+
+    provider = AmdGpuProvider(drm)
+    catalog = provider.start()
+    assert {device.native_id for device in catalog.devices} == {"gpu-0", "gpu-1"}
+
+    unplugged = drm / "card1"
+    (unplugged / "device" / "gpu_busy_percent").unlink()
+    (unplugged / "device" / "unique_id").unlink()
+    (unplugged / "device" / "driver").unlink()
+    (unplugged / "device").rmdir()
+    unplugged.rmdir()
+
+    refreshed = provider.refresh()
+    assert [device.native_id for device in refreshed.devices] == ["gpu-0"]
 
 
 class CatalogProvider(HardwareProvider):
@@ -343,6 +535,55 @@ def test_composite_isolates_and_temporarily_backs_off_failed_source():
     assert second.values[good_sensor.id] == 42.0
     assert "temporarily disabled" in second.errors[bad_sensor.id].message
     assert bad.read_count == 1
+
+
+def test_composite_retries_source_after_backoff(monkeypatch):
+    device = DeviceInfo("gpu", "nvidia_nvml", "gpu", "GPU", DeviceKind.GPU)
+    sensor = SensorInfo(
+        "gpu:temp", "nvidia_nvml", "temp", device.id, "Core",
+        SensorKind.TEMPERATURE, "°C", MetricRole.GPU_CORE_TEMP,
+    )
+    provider = CatalogProvider(
+        "nvidia_nvml", device, (sensor,), {sensor.id: 48.0}, fail=True,
+    )
+    now = [100.0]
+    monkeypatch.setattr(linux_composite.time, "monotonic", lambda: now[0])
+    composite = LinuxCompositeProvider((provider,))
+    composite.start()
+
+    assert sensor.id in composite.read().errors
+    provider.fail = False
+    now[0] += 16.0
+    recovered = composite.read()
+
+    assert recovered.values[sensor.id] == 48.0
+    assert recovered.errors == {}
+
+
+def test_composite_ten_thousand_reads_remain_bounded():
+    device = DeviceInfo("cpu", "linux_hwmon", "cpu", "CPU", DeviceKind.CPU)
+    sensor = SensorInfo(
+        "cpu:temp", "linux_hwmon", "temp", device.id, "Package",
+        SensorKind.TEMPERATURE, "°C", MetricRole.CPU_PACKAGE_TEMP,
+    )
+    provider = CatalogProvider("linux_hwmon", device, (sensor,), {sensor.id: 42.0})
+    composite = LinuxCompositeProvider((provider,))
+    composite.start()
+    for _ in range(100):
+        composite.read()
+
+    gc.collect()
+    tracemalloc.start()
+    before, _ = tracemalloc.get_traced_memory()
+    for _ in range(10_000):
+        snapshot = composite.read()
+        assert snapshot.values[sensor.id] == 42.0
+    gc.collect()
+    after, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert after - before < 256 * 1024
+    assert peak - before < 1024 * 1024
 
 
 def test_composite_merges_sources_and_routes_reads(tmp_path):

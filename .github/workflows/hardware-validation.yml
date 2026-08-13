@@ -1,0 +1,92 @@
+name: Linux Hardware Validation
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+    - cron: "43 1 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Validation duration
+        required: true
+        type: choice
+        options:
+          - smoke
+          - soak
+        default: smoke
+      required_roles:
+        description: Comma-separated metric roles required on this runner
+        required: false
+        type: string
+      hardware_profile:
+        description: Profile represented by this physical runner
+        required: false
+        type: choice
+        options:
+          - unclassified
+          - cpu-no-discrete-gpu
+          - nvidia
+          - amd-dgpu
+          - amd-apu
+          - intel-gpu
+          - multi-gpu
+        default: unclassified
+
+concurrency:
+  group: linux-hardware-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  hardware-validation:
+    runs-on: [self-hosted, linux, hanluku-hardware]
+    timeout-minutes: 550
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install runtime
+        run: python -m pip install -e .
+      - name: Run hardware smoke or soak
+        shell: bash
+        env:
+          VALIDATION_MODE: ${{ inputs.mode || (github.event.schedule == '43 1 * * 0' && 'soak') || 'smoke' }}
+          REQUIRED_ROLES: ${{ inputs.required_roles || '' }}
+          PROFILE_INPUT: ${{ inputs.hardware_profile || '' }}
+        run: |
+          duration=300
+          max_growth=64
+          if [[ "${VALIDATION_MODE}" == "soak" ]]; then
+            duration=28800
+            max_growth=128
+          fi
+          arguments=(
+            --profile "${PROFILE_INPUT:-${HANLUKU_HARDWARE_PROFILE:-unclassified}}"
+            --duration-seconds "${duration}"
+            --interval-seconds 1
+            --refresh-interval-seconds 60
+            --minimum-success-rate 0.98
+            --max-rss-growth-mb "${max_growth}"
+            --max-open-handle-growth 32
+            --output test-results/hardware-validation.json
+          )
+          if [[ -n "${REQUIRED_ROLES}" ]]; then
+            IFS=',' read -ra roles <<<"${REQUIRED_ROLES}"
+            for role in "${roles[@]}"; do
+              arguments+=(--require-role "${role}")
+            done
+          fi
+          python scripts/hardware-validation.py "${arguments[@]}"
+      - name: Upload hardware evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hardware-${{ runner.name }}-${{ inputs.mode || (github.event.schedule == '43 1 * * 0' && 'soak') || 'smoke' }}
+          path: test-results/hardware-validation.json
+          if-no-files-found: error

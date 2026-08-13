@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Hanluku System Monitor starten
+Comment=Hanluku System Monitor aus diesem Projektordner starten
+Exec=python3 -c "import os,sys;name='start-hanluku-system-monitor.desktop';paths=[*sys.argv[1:],os.path.join(os.getcwd(),name),os.environ.get('GIO_LAUNCHED_DESKTOP_FILE','')];source=next((p for p in paths if p and os.path.basename(p)==name and os.path.isfile(p)),None);assert source,'Projekt-Starterpfad nicht gefunden';root=os.path.dirname(os.path.abspath(source));os.chdir(root);os.execl('/bin/bash','bash',os.path.join(root,'scripts','run-dev-linux.sh'),'--desktop')" %k
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=hanluku;system;monitor;cpu;gpu;temperature;
+StartupNotify=true

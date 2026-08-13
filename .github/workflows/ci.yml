@@ -8,11 +8,33 @@ on:
   pull_request:
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: false
+      - name: Install validation tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils python3-gi shellcheck
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - name: Validate GitHub Actions workflow
+        shell: bash
+        run: |
+          "$(go env GOPATH)/bin/actionlint" -color
+      - name: Validate shell scripts and desktop entries
+        run: scripts/validate-project.sh
+
   tests:
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
         python-version: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
     env:
@@ -26,15 +48,83 @@ jobs:
       - name: Install project
         run: python -m pip install -e ".[dev]"
       - name: Run tests
-        run: python -m pytest -q
+        run: python -m pytest -q --junitxml=test-results/pytest.xml
       - name: Build and verify wheel outside repository
         run: |
           python -m build --wheel
           python scripts/test-wheel-install.py
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: test-results/
+          if-no-files-found: warn
+
+  coverage:
+    runs-on: ubuntu-24.04
+    needs: validate
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install project
+        run: python -m pip install -e ".[dev]"
+      - name: Measure coverage baseline
+        run: |
+          python -m pytest -q \
+            --cov=hanluku_system_monitor \
+            --cov-report=term-missing \
+            --cov-report=xml:test-results/coverage.xml \
+            --junitxml=test-results/pytest-coverage.xml
+      - name: Upload coverage baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-baseline-linux-py3.12
+          path: test-results/
+          if-no-files-found: warn
+
+  linux-launcher-e2e:
+    runs-on: ubuntu-24.04
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Hanluku-system-monitor
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: Hanluku-system-monitor/pyproject.toml
+      - name: Install desktop test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils libnotify-bin python3-gi
+      - name: Test clean launcher bootstrap, desktop entry and backup
+        working-directory: Hanluku-system-monitor
+        run: HANLUKU_BOOTSTRAP_PYTHON="$(command -v python)" scripts/test-linux-launchers.sh
+      - name: Upload launcher diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-diagnostics-py${{ matrix.python-version }}
+          path: |
+            Hanluku-system-monitor/.launcher-test-results/
+            ~/.cache/Hanluku-system-monitor/launcher.log
+          if-no-files-found: ignore
 
   linux-artifact:
     runs-on: ubuntu-22.04
-    needs: tests
+    needs: [validate, tests, linux-launcher-e2e]
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
@@ -49,40 +139,22 @@ jobs:
         run: |
           HANLUKU_PYTHON=python scripts/build-linux.sh
           HANLUKU_PYTHON=python scripts/build-deb.sh
+          HANLUKU_PYTHON=python scripts/archive-linux.sh
+      - name: Generate and verify checksums
+        run: |
+          python scripts/generate-checksums.py \
+            "dist/*.deb" "dist/*.tar.gz" \
+            --output dist/SHA256SUMS-linux.txt
+          python scripts/verify-checksums.py dist/SHA256SUMS-linux.txt
       - name: Smoke-test Linux bundle
         env:
           RUN_LINUX_ARTIFACT_SMOKE: "1"
           SMOKE_LINUX_PATH: dist/hanluku-system-monitor/hanluku-system-monitor
         run: python -m pytest -q tests/test_linux_artifact_smoke.py
-      - name: Test Debian install, upgrade, launch and uninstall
-        shell: bash
-        run: |
-          deb_path="$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
-          test -n "${deb_path}"
-          old_root="$(mktemp -d)"
-          dpkg-deb -R "${deb_path}" "${old_root}"
-          sed -i 's/^Version:.*/Version: 0.0.0/' "${old_root}/DEBIAN/control"
-          dpkg-deb --root-owner-group --build "${old_root}" /tmp/hanluku-old.deb
-          sudo apt-get update
-          sudo apt-get install -y /tmp/hanluku-old.deb
-          sudo apt-get install -y "${deb_path}"
-          expected_version="$(dpkg-deb -f "${deb_path}" Version)"
-          test "$(dpkg-query -W -f='${Version}' hanluku-system-monitor)" = "${expected_version}"
-          installed_config="$(mktemp -d)"
-          env QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="${installed_config}" HANLUKU_SMOKE_TEST_MS=1500 hanluku-system-monitor
-          sudo apt-get install -y xvfb xauth
-          xvfb_config="$(mktemp -d)"
-          env QT_QPA_PLATFORM=xcb XDG_CONFIG_HOME="${xvfb_config}" HANLUKU_SMOKE_TEST_MS=1500 xvfb-run -a hanluku-system-monitor
-          sudo apt-get remove -y hanluku-system-monitor
-          test ! -e /usr/bin/hanluku-system-monitor
-          test ! -e /opt/hanluku-system-monitor
-      - name: Archive portable Linux bundle
-        shell: bash
-        run: |
-          version="$(python -c 'from importlib.metadata import version; print(version("hanluku-system-monitor"))')"
-          tar -C dist -czf "dist/hanluku-system-monitor_${version}_linux_x86_64.tar.gz" hanluku-system-monitor
-      - name: Generate checksums
-        run: python scripts/generate-checksums.py "dist/*.deb" "dist/*.tar.gz"
+      - name: Test relocated portable archive
+        run: scripts/test-linux-artifacts.sh
+      - name: Test Debian install, fixture upgrade, migration, launch, remove and purge
+        run: scripts/test-debian-lifecycle.sh
       - uses: actions/upload-artifact@v4
         with:
           name: hanluku-linux
@@ -90,11 +162,55 @@ jobs:
             dist/hanluku-system-monitor/
             dist/*.deb
             dist/*.tar.gz
-            dist/SHA256SUMS.txt
+            dist/SHA256SUMS-linux.txt
+
+  linux-runtime-ubuntu:
+    runs-on: ubuntu-24.04
+    needs: linux-artifact
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: hanluku-linux
+          path: dist
+      - name: Install runtime test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            desktop-file-utils libegl1 libgl1 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 xauth xvfb
+      - name: Test portable archive on Ubuntu 24.04
+        run: scripts/test-linux-artifacts.sh
+      - name: Test Debian lifecycle on Ubuntu 24.04
+        run: scripts/test-debian-lifecycle.sh
+
+  linux-runtime-debian:
+    runs-on: ubuntu-24.04
+    needs: linux-artifact
+    container: debian:12
+    steps:
+      - name: Install job prerequisites
+        run: |
+          apt-get update
+          apt-get install -y \
+            ca-certificates desktop-file-utils git libegl1 libgl1 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 \
+            python3 xauth xvfb
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: hanluku-linux
+          path: dist
+      - name: Test portable archive on Debian 12
+        run: scripts/test-linux-artifacts.sh
+      - name: Test Debian lifecycle on Debian 12
+        run: scripts/test-debian-lifecycle.sh
 
   windows-artifact:
     runs-on: windows-latest
-    needs: tests
+    needs: [validate, tests]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -103,6 +219,9 @@ jobs:
           cache: pip
       - name: Install project
         run: python -m pip install -e ".[dev]"
+      - name: Test Windows project backup
+        shell: cmd
+        run: create-project-backup.bat --self-test
       - name: Build Windows executable
         shell: pwsh
         run: |
@@ -114,24 +233,31 @@ jobs:
           SMOKE_EXE_PATH: dist/Hanluku_.exe
         run: python -m pytest -q tests/test_exe_smoke.py
       - name: Generate checksums
-        run: python scripts/generate-checksums.py "dist/*.exe"
+        run: >-
+          python scripts/generate-checksums.py "dist/*.exe"
+          --output dist/SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
           name: hanluku-windows
           path: |
             dist/*.exe
-            dist/SHA256SUMS.txt
+            dist/SHA256SUMS-windows.txt
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    needs: [linux-artifact, windows-artifact]
+    needs: [linux-artifact, linux-runtime-ubuntu, linux-runtime-debian, windows-artifact]
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Verify release tag and project version
-        run: python scripts/verify-release-version.py "${GITHUB_REF_NAME}"
+        run: |
+          test "$(git cat-file -t "${GITHUB_REF_NAME}")" = tag
+          release_commit="$(git rev-list -n 1 "${GITHUB_REF_NAME}")"
+          python scripts/verify-release-version.py "${GITHUB_REF_NAME}"
+          python scripts/verify-release-gates.py \
+            "${GITHUB_REF_NAME}" --commit "${release_commit}"
       - uses: actions/download-artifact@v4
         with:
           name: hanluku-linux
@@ -140,6 +266,10 @@ jobs:
         with:
           name: hanluku-windows
           path: release/windows
+      - name: Verify downloaded release checksums
+        run: |
+          python scripts/verify-checksums.py release/linux/SHA256SUMS-linux.txt
+          python scripts/verify-checksums.py release/windows/SHA256SUMS-windows.txt
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
@@ -147,6 +277,6 @@ jobs:
           files: |
             release/linux/*.deb
             release/linux/*.tar.gz
-            release/linux/SHA256SUMS.txt
+            release/linux/SHA256SUMS-linux.txt
             release/windows/*.exe
-            release/windows/SHA256SUMS.txt
+            release/windows/SHA256SUMS-windows.txt

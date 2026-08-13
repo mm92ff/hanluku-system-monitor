@@ -56,10 +56,32 @@ Wenn `XDG_CONFIG_HOME` gesetzt ist, wird dieser Basispfad verwendet. Einstellung
 
 ## Autostart
 
-Die Anwendung richtet keinen Autostart stillschweigend ein. Für den ersten
-Linux-Release ist Autostart bewusst nur als spätere, explizit vom Benutzer
-aktivierte Option vorgesehen. Distributionen oder Benutzer können bis dahin die
-installierte Desktop-Datei gezielt in ihre Sitzungskonfiguration aufnehmen.
+Autostart ist optional und wird ausschließlich über das Tray-Menü aktiviert:
+
+```text
+Rechtsklick auf das Tray-Symbol -> Konfiguration
+    -> Beim Anmelden automatisch starten
+```
+
+Die aktivierte Option erstellt für den aktuellen Benutzer den Eintrag
+`${XDG_CONFIG_HOME}/autostart/hanluku-system-monitor.desktop`. Ohne gesetztes
+`XDG_CONFIG_HOME` wird `~/.config/autostart/hanluku-system-monitor.desktop`
+verwendet. Das Häkchen zeigt den tatsächlichen Zustand dieser Datei an; beim
+Deaktivieren wird nur dieser Hanluku-Eintrag entfernt. Root-Rechte sind nicht
+notwendig.
+
+In einem ausgecheckten Projekt startet der Eintrag `scripts/run-dev-linux.sh
+--desktop`. Dadurch wird auch beim Autostart eine fehlende `.venv` erstellt und
+das Projekt bei Bedarf installiert. Die erstmalige Einrichtung benötigt Python
+3.11 oder neuer, das `venv`-Modul und gegebenenfalls eine Internetverbindung.
+Eine installierte beziehungsweise paketierte Anwendung startet stattdessen ihr
+installiertes Programm direkt.
+
+Desktop-Autostarteinträge benötigen einen absoluten Programmpfad, da beim Login
+kein verlässliches Arbeitsverzeichnis existiert. Die Projektskripte selbst
+bestimmen alle weiteren Pfade relativ zu ihrem Speicherort. Wird der gesamte
+Projektordner verschoben, muss die Option am neuen Ort einmal deaktiviert und
+wieder aktiviert werden, damit der absolute Einstiegspfad aktualisiert wird.
 
 ## Build und Debian-Paket
 

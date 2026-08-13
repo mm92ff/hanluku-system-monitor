@@ -52,9 +52,18 @@ def test_launcher_rejects_explicit_missing_python(tmp_path):
 @pytest.mark.skipif(os.name == "nt", reason="Linux launcher test")
 def test_desktop_launcher_writes_failure_to_isolated_xdg_cache(tmp_path):
     environment = os.environ.copy()
+    notification_log = tmp_path / "notification.txt"
+    command_directory = tmp_path / "commands"
+    _executable(
+        command_directory / "notify-send",
+        "#!/bin/sh\n"
+        "printf '%s\\n' \"$@\" >\"${HANLUKU_TEST_NOTIFICATION}\"\n",
+    )
     environment.update({
         "HANLUKU_PYTHON": str(tmp_path / "missing-python"),
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
+        "HANLUKU_TEST_NOTIFICATION": str(notification_log),
+        "PATH": f"{command_directory}{os.pathsep}{environment.get('PATH', '')}",
     })
 
     completed = subprocess.run(
@@ -70,6 +79,11 @@ def test_desktop_launcher_writes_failure_to_isolated_xdg_cache(tmp_path):
     assert completed.returncode == 1
     assert log_path.is_file()
     assert "launcher.log" in completed.stderr
+    assert notification_log.is_file()
+    notification = notification_log.read_text(encoding="utf-8")
+    assert "--urgency=critical" in notification
+    assert "Hanluku System Monitor" in notification
+    assert "missing-python" in notification
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Linux launcher test")

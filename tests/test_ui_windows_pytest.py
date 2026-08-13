@@ -1351,12 +1351,22 @@ def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(q
 
     action_handler = ActionHandler(main_window)
     main_window.action_handler = action_handler
+    autostart_changes = []
+    action_handler.autostart_manager = SimpleNamespace(
+        is_supported=True,
+        is_enabled=lambda: False,
+        set_enabled=lambda enabled: autostart_changes.append(enabled) or enabled,
+    )
     builder = TrayMenuBuilder(main_window)
     menu = builder.build()
     qtbot.addWidget(menu)
 
     always_on_top_action = _find_action(menu, "menu_always_on_top")
     lock_action = _find_action(menu, "menu_position_fixed")
+    config_menu_action = _find_action(menu, "menu_config")
+    config_menu = config_menu_action.menu()
+    assert config_menu is not None
+    autostart_action = _find_action(config_menu, "menu_config_autostart")
     snapshot = _snapshot_menu(menu)
 
     def find_snapshot_entry(entries, text):
@@ -1374,6 +1384,13 @@ def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(q
     assert display_snapshot[1]["checked"] is False
 
     config_snapshot = find_snapshot_entry(snapshot, "menu_config")["submenu"]
+    autostart_entry = find_snapshot_entry(
+        config_snapshot, "menu_config_autostart"
+    )
+    assert autostart_entry["checked"] is False
+    autostart_action.setChecked(True)
+    assert autostart_changes == [True]
+
     display_settings_snapshot = find_snapshot_entry(
         config_snapshot, "menu_config_display"
     )["submenu"]
@@ -1383,4 +1400,47 @@ def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(q
     cpu_snapshot = find_snapshot_entry(hardware_snapshot, "win_color_category_cpu")["submenu"]
     cpu_auto_entry = find_snapshot_entry(cpu_snapshot, "shared_auto")
     assert cpu_auto_entry["checked"] is True
+
+
+def test_action_handler_reports_autostart_failure_and_rebuilds_menu(
+    qtbot, monkeypatch
+):
+    main_window = FakeMainWindow(translator=MutableTranslator())
+    rebuild_calls = []
+    main_window.tray_icon_manager = SimpleNamespace(
+        rebuild_menu=lambda: rebuild_calls.append(True)
+    )
+    qtbot.addWidget(main_window)
+    action_handler = ActionHandler(main_window)
+    main_window.action_handler = action_handler
+
+    def fail_to_enable(_enabled):
+        from hanluku_system_monitor.utils.autostart import AutostartError
+
+        raise AutostartError("permission denied")
+
+    action_handler.autostart_manager = SimpleNamespace(
+        set_enabled=fail_to_enable
+    )
+    dialog_calls = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "critical",
+        lambda parent, title, text: dialog_calls.append((parent, title, text)),
+    )
+    monkeypatch.setattr(
+        "hanluku_system_monitor.tray.action_handler.QTimer.singleShot",
+        lambda _delay, callback: callback(),
+    )
+
+    action_handler.set_autostart_enabled(True)
+
+    assert dialog_calls == [
+        (
+            main_window,
+            "autostart_error_title",
+            "autostart_error_text",
+        )
+    ]
+    assert rebuild_calls == [True]
 

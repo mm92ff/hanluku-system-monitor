@@ -31,6 +31,7 @@ from hanluku_system_monitor.ui.widgets.widget_settings_window import WidgetSetti
 from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
 from hanluku_system_monitor.ui.widgets.help_window import HelpWindow
 from hanluku_system_monitor.ui.widgets.monitoring_window import MonitoringWindow
+from hanluku_system_monitor.utils.autostart import AutostartError, AutostartManager
 
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ class ActionHandler:
         self.main_win = main_window
         self.translator = main_window.translator
         self.settings_manager = main_window.settings_manager
+        self.autostart_manager = AutostartManager()
 
         # Instanzvariablen für Fenster, um sie wiederverwenden zu können
         self.reorder_window: Optional[ReorderWindow] = None
@@ -72,6 +74,23 @@ class ActionHandler:
             ("help_window", HelpWindow),
             ("monitoring_window", MonitoringWindow),
         )
+
+    def set_autostart_enabled(self, enabled: bool) -> None:
+        """Update the real per-user OS autostart entry."""
+        try:
+            actual_state = self.autostart_manager.set_enabled(enabled)
+            if actual_state != enabled:
+                raise AutostartError("The operating-system entry did not retain the requested state")
+        except AutostartError as exc:
+            logging.error("Autostart could not be changed: %s", exc)
+            QMessageBox.critical(
+                self.main_win,
+                self.translator.translate("autostart_error_title"),
+                self.translator.translate("autostart_error_text", error=str(exc)),
+            )
+            tray_manager = getattr(self.main_win, "tray_icon_manager", None)
+            if tray_manager is not None:
+                QTimer.singleShot(0, tray_manager.rebuild_menu)
 
     def show_set_width_dialog(self, metric_key: str):
         """Öffnet einen Dialog, um die Breite eines Widgets manuell einzustellen."""

@@ -79,6 +79,23 @@ For tests and EXE builds, install the development dependencies once:
 
 The Windows PyInstaller definition is `packaging/windows.spec`; the existing `__bat_scripts/build_exe.bat` launcher uses it.
 
+## Autostart (Linux and Windows)
+
+Autostart is never enabled silently. Toggle it from the tray menu under
+`Configuration -> Start automatically at login` (German:
+`Konfiguration -> Beim Anmelden automatisch starten`). The checked state comes
+from the operating system's real per-user entry:
+
+- Linux: `${XDG_CONFIG_HOME:-~/.config}/autostart/hanluku-system-monitor.desktop`
+- Windows: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Hanluku System Monitor.lnk`
+
+The project launchers remain responsible for creating a missing `.venv` and
+installing runtime dependencies. OS autostart entries use an absolute target
+because a login session has no reliable working directory; the launchers resolve
+everything else relative to the project root. After moving the project folder,
+disable and enable the option once to refresh that target. Disabling removes only
+Hanluku's own current-user entry and does not require administrator privileges.
+
 
 <img width="491" height="407" alt="testing" src="https://github.com/user-attachments/assets/30c8d946-c591-47b1-bbce-89031daf36a8" />
 <img width="366" height="342" alt="dfsdfsdf" src="https://github.com/user-attachments/assets/e4130c3e-6e52-44f3-a113-161c9d59f6ae" />

@@ -258,6 +258,20 @@ class TrayMenuBuilder:
 
     def _create_system_menu(self, parent_menu: QMenu):
         """Erstellt das Untermenü für System & Diagnose."""
+        if self.action_handler.autostart_manager.is_supported:
+            autostart_action = QAction(
+                self.translator.translate("menu_config_autostart"),
+                parent_menu,
+            )
+            autostart_action.setCheckable(True)
+            autostart_action.setChecked(
+                self.action_handler.autostart_manager.is_enabled()
+            )
+            autostart_action.toggled.connect(
+                self.action_handler.set_autostart_enabled
+            )
+            parent_menu.addAction(autostart_action)
+            parent_menu.addSeparator()
         parent_menu.addAction(self.translator.translate("menu_monitoring_history"), self.action_handler.show_monitoring_window)
         parent_menu.addAction(self.translator.translate("menu_config_system_health"), self.action_handler.show_health_status_window)
         parent_menu.addAction(self.translator.translate("menu_config_sensor_diagnosis"), self.action_handler.show_sensor_diagnosis)

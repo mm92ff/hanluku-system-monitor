@@ -3,9 +3,16 @@ dist/
 build/
 tools/
 .pytest_cache/
+.venv/
+*.egg-info/
+.coverage
+htmlcov/
 *.pyc
 *.bat
 # Example: use !release_to_github.bat below this line to re-include that file.
+!create-project-backup.bat
+!start-hanluku-system-monitor.bat
+!__bat_scripts/build_exe.bat
 *.log
 *.exe
 client_secret*.json

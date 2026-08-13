@@ -4,11 +4,11 @@ import pytest
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QMessageBox
 
-from config.constants import SettingsKey, TemperatureUnit
+from hanluku_system_monitor.config.constants import SettingsKey, TemperatureUnit
 from tests.helpers import FakeMainWindow
-from ui.widgets.alarm_settings_window import AlarmSettingsWindow
-from ui.widgets.color_management_window import ColorManagementWindow
-from ui.widgets.widget_settings_window import WidgetSettingsWindow
+from hanluku_system_monitor.ui.widgets.alarm_settings_window import AlarmSettingsWindow
+from hanluku_system_monitor.ui.widgets.color_management_window import ColorManagementWindow
+from hanluku_system_monitor.ui.widgets.widget_settings_window import WidgetSettingsWindow
 
 
 def test_widget_settings_window_live_preview_and_cancel_restore(qtbot):

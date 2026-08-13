@@ -1,5 +1,63 @@
-# hanluku-system-monitor
-A highly customizable system monitor overlay for Windows, built with Python/PySide6. It features movable and groupable widgets, custom layouts, themes, historical data graphs, and full sensor support via LibreHardwareMonitor.
+# Hanluku System Monitor
+
+A highly customizable system-monitor overlay for Windows and Linux, built with Python and PySide6. It features movable and groupable widgets, custom layouts, themes, historical data graphs and provider-based hardware sensors.
+
+The project deliberately uses one repository and one shared application core. Windows hardware data comes from LibreHardwareMonitor; Linux combines kernel `hwmon`, NVIDIA NVML and AMD `amdgpu` sysfs data. Unsupported metrics are hidden according to detected capabilities.
+
+## Development setup (Linux)
+
+Python 3.11 or 3.12 is required. X11 is the primary supported overlay environment; XWayland is recommended when the desktop session itself uses Wayland.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+scripts/run-dev-linux.sh
+```
+
+Run the test suite with:
+
+```bash
+env -u LD_LIBRARY_PATH .venv/bin/python -m pytest -q
+```
+
+Build the portable Linux directory and a Debian package with:
+
+```bash
+scripts/build-linux.sh
+scripts/build-deb.sh
+```
+
+Outputs are written to `dist/`. The Linux bundle uses `~/.config/Hanluku-system-monitor` by default and honors `XDG_CONFIG_HOME`.
+
+Linux sensor notes:
+
+- CPU, motherboard and storage temperatures require readable kernel `hwmon` entries.
+- NVIDIA metrics use NVML through `nvidia-ml-py` and require a working NVIDIA driver.
+- AMD GPU metrics use the `amdgpu` DRM/sysfs interface.
+- Native Wayland cannot guarantee global widget positioning. The application reports this limitation; use an X11 session or launch Qt through XWayland (`QT_QPA_PLATFORM=xcb`) for the full overlay behavior.
+
+## Development setup (Windows)
+
+Python 3.11 and the Windows Python Launcher (`py`) are required.
+
+1. Run `start-hanluku-system-monitor.bat` from the project directory.
+2. On the first run, the launcher creates `.venv` with Python 3.11 and installs the runtime dependencies.
+3. Later runs reuse the same environment and start `main.py` without a console window.
+
+To prepare the environment without opening the GUI, run:
+
+```bat
+start-hanluku-system-monitor.bat --setup-only
+```
+
+For tests and EXE builds, install the development dependencies once:
+
+```bat
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest
+```
+
+The Windows PyInstaller definition is `packaging/windows.spec`; the existing `__bat_scripts/build_exe.bat` launcher uses it.
 
 
 <img width="491" height="407" alt="testing" src="https://github.com/user-attachments/assets/30c8d946-c591-47b1-bbce-89031daf36a8" />
@@ -61,7 +119,7 @@ General Window Controls:
 
 --- Third-Party Libraries ---
 
-  - This project uses LibreHardwareMonitorLib.dll from the Libre Hardware Monitor project.
+  - On Windows, this project uses LibreHardwareMonitorLib.dll from the Libre Hardware Monitor project.
     Source: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
     License: Mozilla Public License 2.0.
 
@@ -85,3 +143,4 @@ This project is licensed under the Mozilla Public License 2.0.
 - When the font is switched for Retina displays, or when many widgets are frequently updated, memory usage increases to 250 MB. To reduce alerts from the Performance Manager, set a new baseline in Configuration ► Performance Settings... or deactivate it.
   
 - For HDD temperatures, the program must be started with administrator rights.
+- On Linux, administrator/root execution is neither required nor recommended. Sensor availability follows the permissions exported by the kernel and drivers.

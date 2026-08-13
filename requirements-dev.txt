@@ -1,0 +1,2 @@
+# Development dependencies are defined by the project's ``dev`` extra.
+-e .[dev]

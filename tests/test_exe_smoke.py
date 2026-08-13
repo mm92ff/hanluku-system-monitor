@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import os
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
 
 
 @pytest.mark.smoke
-def test_built_exe_starts_without_immediate_crash():
+def test_built_exe_starts_without_immediate_crash(tmp_path):
     if os.name != "nt":
         pytest.skip("EXE smoke test is only relevant on Windows.")
     if os.environ.get("RUN_EXE_SMOKE") != "1":
@@ -21,15 +20,17 @@ def test_built_exe_starts_without_immediate_crash():
     if not exe_path.exists():
         pytest.skip(f"Executable not found: {exe_path}")
 
-    process = subprocess.Popen([str(exe_path)], cwd=str(exe_path.parent))
-    try:
-        time.sleep(3.0)
-        assert process.poll() is None, f"EXE exited early with code {process.poll()}"
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5.0)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5.0)
+    environment = os.environ.copy()
+    environment.update({
+        "APPDATA": str(tmp_path),
+        "HANLUKU_SMOKE_TEST_MS": "1500",
+        "QT_QPA_PLATFORM": "offscreen",
+    })
+    completed = subprocess.run(
+        [str(exe_path)],
+        cwd=str(exe_path.parent),
+        env=environment,
+        timeout=15,
+        check=False,
+    )
+    assert completed.returncode == 0

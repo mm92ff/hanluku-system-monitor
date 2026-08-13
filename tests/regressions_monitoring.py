@@ -14,38 +14,38 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox
 
-from config import config as config_module
-from config.constants import SettingsKey, DisplayMode, ValueFormat
-from core.app_context import AppContext, StartupAction
-from core.background_widget import BackgroundWidget
-from core.data_handler import DataHandler
-from core.hardware_manager import HardwareManager, HardwareSelectionState
-from core.main_window import SystemMonitor
-from detachable.detachable_manager import DetachableManager
-from detachable.detachable_widget import DetachableWidget
-from tray.tray_icon_manager import TrayIconManager
-from tray.tray_menu_builder import TrayMenuBuilder
-from core.sensor_mapping import (
+from hanluku_system_monitor.config import config as config_module
+from hanluku_system_monitor.config.constants import SettingsKey, DisplayMode, ValueFormat
+from hanluku_system_monitor.core.app_context import AppContext, StartupAction
+from hanluku_system_monitor.core.background_widget import BackgroundWidget
+from hanluku_system_monitor.core.data_handler import DataHandler
+from hanluku_system_monitor.core.hardware_manager import HardwareManager, HardwareSelectionState
+from hanluku_system_monitor.core.main_window import SystemMonitor
+from hanluku_system_monitor.detachable.detachable_manager import DetachableManager
+from hanluku_system_monitor.detachable.detachable_widget import DetachableWidget
+from hanluku_system_monitor.tray.tray_icon_manager import TrayIconManager
+from hanluku_system_monitor.tray.tray_menu_builder import TrayMenuBuilder
+from hanluku_system_monitor.core.sensor_mapping import (
     diagnose_sensor_matching,
     get_available_sensors_for_hardware,
     is_hardware_compatible,
 )
-from monitoring.history_manager import HistoryManager
-from monitoring.hardware_monitor import HardwareMonitorWorker
-from monitoring.performance_tracker import PerformanceTracker
-from tray.action_handler import ActionHandler
-from ui.ui_manager import UIManager
-from ui.widgets.alarm_settings_window import AlarmSettingsWindow
-from ui.widgets.color_management_window import ColorManagementWindow
-from ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
-from ui.widgets.health_status_window import HealthStatusWindow
-from ui.widgets.reorder_window import ReorderWindow
-from ui.widgets.sensor_diagnosis_window import (
+from hanluku_system_monitor.monitoring.history_manager import HistoryManager
+from hanluku_system_monitor.monitoring.hardware_monitor import HardwareMonitorWorker
+from hanluku_system_monitor.monitoring.performance_tracker import PerformanceTracker
+from hanluku_system_monitor.tray.action_handler import ActionHandler
+from hanluku_system_monitor.ui.ui_manager import UIManager
+from hanluku_system_monitor.ui.widgets.alarm_settings_window import AlarmSettingsWindow
+from hanluku_system_monitor.ui.widgets.color_management_window import ColorManagementWindow
+from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
+from hanluku_system_monitor.ui.widgets.health_status_window import HealthStatusWindow
+from hanluku_system_monitor.ui.widgets.reorder_window import ReorderWindow
+from hanluku_system_monitor.ui.widgets.sensor_diagnosis_window import (
     DiagnosisWorkerThread,
     SPECIFIC_SENSOR_OPTIONS,
     SensorDiagnosisWindow,
 )
-from utils.settings_manager import SettingsManager
+from hanluku_system_monitor.utils.settings_manager import SettingsManager
 
 
 class HistoryManagerRegressionTests(unittest.TestCase):
@@ -323,14 +323,17 @@ class HardwareMonitorWorkerRegressionTests(unittest.TestCase):
         performance_tracker = self.DummyPerformanceTracker()
         context = SimpleNamespace(
             get_settings=lambda: {},
-            hardware_manager=SimpleNamespace(lhm_support=False),
+            hardware_manager=SimpleNamespace(
+                hardware_available=False,
+                provider_name="fake",
+            ),
             settings_manager=self.DummySettingsManager(),
         )
 
-        with patch("monitoring.hardware_monitor.SensorManager", return_value=sensor_manager), \
-             patch("monitoring.hardware_monitor.SystemDataCollector", return_value=collector), \
-             patch("monitoring.hardware_monitor.IOCalculator", return_value=io_calculator), \
-             patch("monitoring.hardware_monitor.PerformanceTracker", return_value=performance_tracker):
+        with patch("hanluku_system_monitor.monitoring.hardware_monitor.SensorManager", return_value=sensor_manager), \
+             patch("hanluku_system_monitor.monitoring.hardware_monitor.SystemDataCollector", return_value=collector), \
+             patch("hanluku_system_monitor.monitoring.hardware_monitor.IOCalculator", return_value=io_calculator), \
+             patch("hanluku_system_monitor.monitoring.hardware_monitor.PerformanceTracker", return_value=performance_tracker):
             worker = HardwareMonitorWorker(context, interval_ms)
 
         return worker, sensor_manager, collector, io_calculator, performance_tracker
@@ -449,7 +452,7 @@ class PerformanceTrackerRegressionTests(unittest.TestCase):
             memory_info=lambda: SimpleNamespace(rss=150 * 1024 * 1024),
         )
 
-        with patch("monitoring.performance_tracker.psutil.Process", return_value=fake_process):
+        with patch("hanluku_system_monitor.monitoring.performance_tracker.psutil.Process", return_value=fake_process):
             tracker = PerformanceTracker(settings_manager)
 
         self.assertEqual(tracker._baseline_memory, 150.0)
@@ -466,7 +469,7 @@ class PerformanceTrackerRegressionTests(unittest.TestCase):
     def test_memory_warnings_are_deduplicated_until_condition_clears(self):
         settings_manager = self.DummySettingsManager(self._base_perf_settings())
 
-        with patch("monitoring.performance_tracker.psutil.Process") as mock_process:
+        with patch("hanluku_system_monitor.monitoring.performance_tracker.psutil.Process") as mock_process:
             mock_process.return_value = SimpleNamespace(
                 pid=4242,
                 create_time=lambda: 222.0,
@@ -503,7 +506,7 @@ class PerformanceTrackerRegressionTests(unittest.TestCase):
     def test_reset_memory_baseline_succeeds_when_old_baseline_is_missing(self):
         settings_manager = self.DummySettingsManager(self._base_perf_settings())
 
-        with patch("monitoring.performance_tracker.psutil.Process") as mock_process:
+        with patch("hanluku_system_monitor.monitoring.performance_tracker.psutil.Process") as mock_process:
             mock_process.return_value = SimpleNamespace(
                 pid=4242,
                 create_time=lambda: 222.0,

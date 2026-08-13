@@ -14,41 +14,60 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox
 
-from config import config as config_module
-from config.constants import SettingsKey, DisplayMode, ValueFormat
-from core.app_context import AppContext, StartupAction
-from core.background_widget import BackgroundWidget
-from core.data_handler import DataHandler
-from core.hardware_manager import HardwareManager, HardwareSelectionState
-from core.main_window import SystemMonitor
-from detachable.detachable_manager import DetachableManager
-from detachable.detachable_widget import DetachableWidget
-from tray.tray_icon_manager import TrayIconManager
-from tray.tray_menu_builder import TrayMenuBuilder
-from core.sensor_mapping import (
+from hanluku_system_monitor.config import config as config_module
+from hanluku_system_monitor.config.constants import SettingsKey, DisplayMode, ValueFormat
+from hanluku_system_monitor.core.app_context import AppContext, StartupAction
+from hanluku_system_monitor.core.background_widget import BackgroundWidget
+from hanluku_system_monitor.core.data_handler import DataHandler
+from hanluku_system_monitor.hardware.providers.windows_lhm import (
+    HardwareSelectionState,
+    WindowsLhmProvider as HardwareManager,
+)
+from hanluku_system_monitor.core.main_window import SystemMonitor
+from hanluku_system_monitor.detachable.detachable_manager import DetachableManager
+from hanluku_system_monitor.detachable.detachable_widget import DetachableWidget
+from hanluku_system_monitor.tray.tray_icon_manager import TrayIconManager
+from hanluku_system_monitor.tray.tray_menu_builder import TrayMenuBuilder
+from hanluku_system_monitor.core.sensor_mapping import (
     diagnose_sensor_matching,
     get_available_sensors_for_hardware,
     is_hardware_compatible,
 )
-from monitoring.history_manager import HistoryManager
-from monitoring.hardware_monitor import HardwareMonitorWorker
-from monitoring.performance_tracker import PerformanceTracker
-from tray.action_handler import ActionHandler
-from ui.ui_manager import UIManager
-from ui.widgets.alarm_settings_window import AlarmSettingsWindow
-from ui.widgets.color_management_window import ColorManagementWindow
-from ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
-from ui.widgets.health_status_window import HealthStatusWindow
-from ui.widgets.reorder_window import ReorderWindow
-from ui.widgets.sensor_diagnosis_window import (
+from hanluku_system_monitor.monitoring.history_manager import HistoryManager
+from hanluku_system_monitor.monitoring.hardware_monitor import HardwareMonitorWorker
+from hanluku_system_monitor.monitoring.performance_tracker import PerformanceTracker
+from hanluku_system_monitor.tray.action_handler import ActionHandler
+from hanluku_system_monitor.ui.ui_manager import UIManager
+from hanluku_system_monitor.ui.widgets.alarm_settings_window import AlarmSettingsWindow
+from hanluku_system_monitor.ui.widgets.color_management_window import ColorManagementWindow
+from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
+from hanluku_system_monitor.ui.widgets.health_status_window import HealthStatusWindow
+from hanluku_system_monitor.ui.widgets.reorder_window import ReorderWindow
+from hanluku_system_monitor.ui.widgets.sensor_diagnosis_window import (
     DiagnosisWorkerThread,
     SPECIFIC_SENSOR_OPTIONS,
     SensorDiagnosisWindow,
 )
-from utils.settings_manager import SettingsManager
+from hanluku_system_monitor.utils.settings_manager import SettingsManager
 
 
 class HardwareManagerRegressionTests(unittest.TestCase):
+    def test_dll_search_includes_packaged_native_directory(self):
+        expected = (
+            Path(__file__).parents[1]
+            / "src"
+            / "hanluku_system_monitor"
+            / "native"
+            / "windows"
+        ).resolve()
+
+        candidates = {
+            path.resolve(strict=False)
+            for path in HardwareManager._get_dll_search_directories()
+        }
+
+        self.assertIn(expected, candidates)
+
     def _make_manager(self):
         manager = HardwareManager.__new__(HardwareManager)
         manager.pythonnet_available = True
@@ -158,8 +177,8 @@ class HardwareManagerRegressionTests(unittest.TestCase):
         self.assertEqual(set(dll_paths.keys()), {"LibreHardwareMonitorLib.dll", "HidSharp.dll"})
 
     def test_init_keeps_lhm_disabled_until_initialize_succeeds(self):
-        with patch("core.hardware_manager.LHM_SUPPORT", True), \
-             patch("core.hardware_manager.load_sensor_cache", return_value={}), \
+        with patch("hanluku_system_monitor.hardware.providers.windows_lhm.LHM_SUPPORT", True), \
+             patch("hanluku_system_monitor.hardware.providers.windows_lhm.load_sensor_cache", return_value={}), \
              patch.object(HardwareManager, "_initialize_lhm", autospec=True):
             manager = HardwareManager()
 
@@ -201,7 +220,7 @@ class HardwareManagerRegressionTests(unittest.TestCase):
         manager.sensor_cache = {}
         manager.cache_updated = False
 
-        with patch("core.hardware_manager.clr", SimpleNamespace(AddReference=lambda path: add_reference_calls.append(path)), create=True), \
+        with patch("hanluku_system_monitor.hardware.providers.windows_lhm.clr", SimpleNamespace(AddReference=lambda path: add_reference_calls.append(path)), create=True), \
              patch.object(HardwareManager, "_resolve_required_dll_paths", return_value=(
                  {
                      "HidSharp.dll": hid_path,
@@ -352,7 +371,7 @@ class SettingsManagerImportExportRegressionTests(unittest.TestCase):
         self.addCleanup(temp_dir.cleanup)
         manager = self._make_manager(temp_dir.name)
 
-        with patch("utils.settings_manager.save_atomic", return_value=False):
+        with patch("hanluku_system_monitor.utils.settings_manager.save_atomic", return_value=False):
             result = manager.export_settings(Path(temp_dir.name) / "export.json")
 
         self.assertFalse(result)
@@ -487,7 +506,7 @@ class MainWindowRegressionTests(unittest.TestCase):
             translator=SimpleNamespace(translate=lambda key, **kwargs: key),
         )
 
-        with patch("core.main_window.QMessageBox", FakeMessageBox):
+        with patch("hanluku_system_monitor.core.main_window.QMessageBox", FakeMessageBox):
             SystemMonitor.handle_corrupt_database(monitor)
 
         self.assertIn("recreate", events)
@@ -569,7 +588,7 @@ class MainWindowRegressionTests(unittest.TestCase):
         )
         event = DummyEvent()
 
-        with patch("core.main_window.QTimer.singleShot", lambda delay, func: func()):
+        with patch("hanluku_system_monitor.core.main_window.QTimer.singleShot", lambda delay, func: func()):
             SystemMonitor.closeEvent(dummy, event)
 
         self.assertTrue(event.ignored)

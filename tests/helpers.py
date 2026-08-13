@@ -6,7 +6,16 @@ from types import SimpleNamespace
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QWidget
 
-from config import default_values
+from hanluku_system_monitor.config import default_values
+from hanluku_system_monitor.hardware.models import (
+    CapabilitySet,
+    DeviceInfo,
+    DeviceKind,
+    HardwareCatalog,
+    SensorInfo,
+    SensorKind,
+    SensorSnapshot,
+)
 class FakeTranslator:
     def translate(self, key: str, **kwargs):
         if kwargs:
@@ -168,10 +177,68 @@ class FakeHistoryManager:
 
 class FakeHardwareManager:
     def __init__(self, hardware=None, sensor_cache=None):
-        self.computer = SimpleNamespace(Hardware=hardware or [])
+        hardware = hardware or []
         self.sensor_cache = sensor_cache or {}
         self.cache_updated = False
-        self.lhm_error = None
+        self.hardware_error = None
+        self.provider_name = "fake"
+
+        devices = []
+        sensors = []
+        values = {}
+        kind_map = {
+            "cpu": DeviceKind.CPU,
+            "gpunvidia": DeviceKind.GPU,
+            "gpuamd": DeviceKind.GPU,
+            "motherboard": DeviceKind.MOTHERBOARD,
+            "storage": DeviceKind.STORAGE,
+        }
+        sensor_kind_map = {
+            "temperature": SensorKind.TEMPERATURE,
+            "clock": SensorKind.CLOCK,
+            "load": SensorKind.LOAD,
+            "power": SensorKind.POWER,
+        }
+        for hardware_item in hardware:
+            device_id = str(hardware_item.Identifier)
+            devices.append(DeviceInfo(
+                id=device_id,
+                provider="fake",
+                native_id=device_id,
+                name=hardware_item.Name,
+                kind=kind_map.get(
+                    str(hardware_item.HardwareType).lower(),
+                    DeviceKind.OTHER,
+                ),
+            ))
+            for sensor_item in hardware_item.Sensors:
+                sensor_id = str(sensor_item.Identifier)
+                sensor_type = str(sensor_item.SensorType).lower()
+                sensors.append(SensorInfo(
+                    id=sensor_id,
+                    provider="fake",
+                    native_id=sensor_id,
+                    device_id=device_id,
+                    name=sensor_item.Name,
+                    kind=sensor_kind_map.get(sensor_type, SensorKind.OTHER),
+                    unit="",
+                ))
+                if sensor_item.Value is not None:
+                    values[sensor_id] = float(sensor_item.Value)
+
+        self.catalog = HardwareCatalog.from_iterables(devices, sensors)
+        self._snapshot = SensorSnapshot(values=values)
+
+    @property
+    def capabilities(self):
+        return CapabilitySet.from_catalog(self.catalog)
+
+    @property
+    def hardware_available(self):
+        return bool(self.catalog.sensors)
+
+    def read_snapshot(self):
+        return self._snapshot
 
     def run_sensor_diagnosis(self):
         return "diagnosis"

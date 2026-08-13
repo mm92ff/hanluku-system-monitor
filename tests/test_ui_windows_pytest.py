@@ -5,12 +5,12 @@ from types import SimpleNamespace
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QDialog, QMainWindow, QMenu, QMessageBox, QWidget
 
-from config import default_values
-from config.constants import DisplayMode, SettingsKey
-from core.main_window import SystemMonitor
-from detachable.detachable_manager import DetachableManager
-from detachable.group_manager import GroupType
-from detachable.detachable_widget import DetachableWidget
+from hanluku_system_monitor.config import default_values
+from hanluku_system_monitor.config.constants import DisplayMode, SettingsKey
+from hanluku_system_monitor.core.main_window import SystemMonitor
+from hanluku_system_monitor.detachable.detachable_manager import DetachableManager
+from hanluku_system_monitor.detachable.group_manager import GroupType
+from hanluku_system_monitor.detachable.detachable_widget import DetachableWidget
 from tests.helpers import (
     FakeHardwareManager,
     FakeHistoryManager,
@@ -18,21 +18,21 @@ from tests.helpers import (
     FakeUIManager,
     MutableTranslator,
 )
-from tray.action_handler import ActionHandler
-from tray.tray_menu_builder import TrayMenuBuilder
-from ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
-from ui.widgets.help_window import HelpWindow
-from ui.widgets.health_status_window import HealthStatusWindow
-from ui.widgets.monitoring_window import MonitoringWindow
-from ui.widgets.performance_settings_window import PerformanceSettingsWindow
-from ui.widgets.reorder_window import ReorderWindow
-from ui.widgets.sensor_diagnosis_window import SensorDiagnosisWindow
-from ui.widgets.widget_settings_window import WidgetSettingsWindow
+from hanluku_system_monitor.tray.action_handler import ActionHandler
+from hanluku_system_monitor.tray.tray_menu_builder import TrayMenuBuilder
+from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
+from hanluku_system_monitor.ui.widgets.help_window import HelpWindow
+from hanluku_system_monitor.ui.widgets.health_status_window import HealthStatusWindow
+from hanluku_system_monitor.ui.widgets.monitoring_window import MonitoringWindow
+from hanluku_system_monitor.ui.widgets.performance_settings_window import PerformanceSettingsWindow
+from hanluku_system_monitor.ui.widgets.reorder_window import ReorderWindow
+from hanluku_system_monitor.ui.widgets.sensor_diagnosis_window import SensorDiagnosisWindow
+from hanluku_system_monitor.ui.widgets.widget_settings_window import WidgetSettingsWindow
 
 
 def _build_stack_manager(qtbot, monkeypatch, positions, widths):
-    monkeypatch.setattr("detachable.detachable_manager.load_layout", lambda *_args, **_kwargs: {})
-    monkeypatch.setattr("detachable.detachable_manager.QTimer.singleShot", lambda _delay, func: func())
+    monkeypatch.setattr("hanluku_system_monitor.detachable.detachable_manager.load_layout", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr("hanluku_system_monitor.detachable.detachable_manager.QTimer.singleShot", lambda _delay, func: func())
 
     main_window = FakeMainWindow(translator=MutableTranslator())
     qtbot.addWidget(main_window)
@@ -108,19 +108,19 @@ def test_sensor_diagnosis_window_filters_hardware_per_selected_sensor(qtbot, mon
     )
     qtbot.addWidget(main_window)
 
-    monkeypatch.setattr("ui.widgets.sensor_diagnosis_window.QTimer.singleShot", lambda delay, func: None)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.sensor_diagnosis_window.QTimer.singleShot", lambda delay, func: None)
 
     window = SensorDiagnosisWindow(main_window)
     qtbot.addWidget(window)
 
     assert window.hardware_combo.count() == 1
-    assert window.hardware_combo.itemData(0) == "CPU"
+    assert window.hardware_combo.itemData(0) == "CPU-id"
 
     gpu_index = window.sensor_combo.findData("GPU_POWER")
     window.sensor_combo.setCurrentIndex(gpu_index)
 
     assert window.hardware_combo.count() == 1
-    assert window.hardware_combo.itemData(0) == "GPU"
+    assert window.hardware_combo.itemData(0) == "GPU-id"
 
 
 def test_sensor_diagnosis_run_all_updates_progress_and_result(qtbot, monkeypatch):
@@ -136,7 +136,7 @@ def test_sensor_diagnosis_run_all_updates_progress_and_result(qtbot, monkeypatch
     main_window.resume_worker = lambda was_running: resume_events.append(was_running)
     qtbot.addWidget(main_window)
 
-    monkeypatch.setattr("ui.widgets.sensor_diagnosis_window.QTimer.singleShot", lambda delay, func: None)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.sensor_diagnosis_window.QTimer.singleShot", lambda delay, func: None)
 
     window = SensorDiagnosisWindow(main_window)
     qtbot.addWidget(window)
@@ -185,7 +185,7 @@ def test_monitoring_window_shows_mixed_units_note_and_preserves_selection_on_lan
         history_manager=history_manager,
     )
     qtbot.addWidget(main_window)
-    monkeypatch.setattr("ui.widgets.graph_widget.GraphWidget.paintEvent", lambda self, event: None)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.graph_widget.GraphWidget.paintEvent", lambda self, event: None)
 
     action_handler = ActionHandler(main_window)
     main_window.action_handler = action_handler
@@ -228,7 +228,7 @@ def test_monitoring_window_exports_selected_metric_to_csv(qtbot, monkeypatch, tm
         history_manager=history_manager,
     )
     qtbot.addWidget(main_window)
-    monkeypatch.setattr("ui.widgets.graph_widget.GraphWidget.paintEvent", lambda self, event: None)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.graph_widget.GraphWidget.paintEvent", lambda self, event: None)
 
     window = MonitoringWindow(main_window)
     qtbot.addWidget(window)
@@ -242,11 +242,11 @@ def test_monitoring_window_exports_selected_metric_to_csv(qtbot, monkeypatch, tm
     export_path = tmp_path / "history_export.csv"
     info_messages = []
     monkeypatch.setattr(
-        "ui.widgets.monitoring_window.QFileDialog.getSaveFileName",
+        "hanluku_system_monitor.ui.widgets.monitoring_window.QFileDialog.getSaveFileName",
         lambda *args, **kwargs: (str(export_path), "csv"),
     )
     monkeypatch.setattr(
-        "ui.widgets.monitoring_window.QMessageBox.information",
+        "hanluku_system_monitor.ui.widgets.monitoring_window.QMessageBox.information",
         lambda *args, **kwargs: info_messages.append((args, kwargs)),
     )
 
@@ -390,9 +390,9 @@ def test_custom_sensor_management_window_edit_delete(qtbot, monkeypatch):
         def get_unit(self):
             return self._unit
 
-    monkeypatch.setattr("ui.widgets.custom_sensor_management_window.CustomSensorDialog", FakeDialog)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.custom_sensor_management_window.CustomSensorDialog", FakeDialog)
     monkeypatch.setattr(
-        "ui.widgets.custom_sensor_management_window.QMessageBox.question",
+        "hanluku_system_monitor.ui.widgets.custom_sensor_management_window.QMessageBox.question",
         lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
     )
 
@@ -693,7 +693,7 @@ def test_detachable_widget_context_menu_has_widget_appearance_action(qtbot, monk
         def exec(self, *_args, **_kwargs):
             return None
 
-    monkeypatch.setattr("detachable.detachable_widget.QMenu", _FakeMenu)
+    monkeypatch.setattr("hanluku_system_monitor.detachable.detachable_widget.QMenu", _FakeMenu)
 
     manager = _Manager()
     widget = DetachableWidget("cpu", {"label_text": "CPU:", "has_bar": False}, manager)
@@ -753,7 +753,7 @@ def test_detachable_widget_context_menu_has_stack_width_action_for_stack(qtbot, 
         def exec(self, *_args, **_kwargs):
             return None
 
-    monkeypatch.setattr("detachable.detachable_widget.QMenu", _FakeMenu)
+    monkeypatch.setattr("hanluku_system_monitor.detachable.detachable_widget.QMenu", _FakeMenu)
 
     manager = _Manager()
     widget = DetachableWidget("cpu", {"label_text": "CPU:", "has_bar": False}, manager)
@@ -813,7 +813,7 @@ def test_detachable_widget_context_menu_has_stack_width_action_for_horizontal_no
         def exec(self, *_args, **_kwargs):
             return None
 
-    monkeypatch.setattr("detachable.detachable_widget.QMenu", _FakeMenu)
+    monkeypatch.setattr("hanluku_system_monitor.detachable.detachable_widget.QMenu", _FakeMenu)
 
     manager = _Manager()
     widget = DetachableWidget("cpu", {"label_text": "CPU:", "has_bar": False}, manager)
@@ -871,7 +871,7 @@ def test_detachable_widget_context_menu_hides_stack_width_for_vertical_stack(qtb
         def exec(self, *_args, **_kwargs):
             return None
 
-    monkeypatch.setattr("detachable.detachable_widget.QMenu", _FakeMenu)
+    monkeypatch.setattr("hanluku_system_monitor.detachable.detachable_widget.QMenu", _FakeMenu)
 
     manager = _Manager()
     widget = DetachableWidget("cpu", {"label_text": "CPU:", "has_bar": False}, manager)
@@ -1181,17 +1181,17 @@ def test_layout_dialog_flows_save_and_manage_delete(qtbot, monkeypatch):
 
     action_handler = ActionHandler(main_window)
     monkeypatch.setattr(
-        "tray.action_handler.QInputDialog.getText",
+        "hanluku_system_monitor.tray.action_handler.QInputDialog.getText",
         lambda *args, **kwargs: ("layout-a", True),
     )
     action_handler.prompt_and_save_layout()
 
     monkeypatch.setattr(
-        "tray.action_handler.QInputDialog.getItem",
+        "hanluku_system_monitor.tray.action_handler.QInputDialog.getItem",
         lambda *args, **kwargs: ("layout-a", True),
     )
     monkeypatch.setattr(
-        "tray.action_handler.QMessageBox.question",
+        "hanluku_system_monitor.tray.action_handler.QMessageBox.question",
         lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
     )
     action_handler.manage_layouts()
@@ -1235,12 +1235,12 @@ def test_sensor_explorer_add_as_custom_sensor_updates_management_window(qtbot, m
             return "C"
 
     info_messages = []
-    monkeypatch.setattr("ui.widgets.sensor_diagnosis_window.CustomSensorDialog", FakeDialog)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.sensor_diagnosis_window.CustomSensorDialog", FakeDialog)
     monkeypatch.setattr(
-        "ui.widgets.sensor_diagnosis_window.QMessageBox.information",
+        "hanluku_system_monitor.ui.widgets.sensor_diagnosis_window.QMessageBox.information",
         lambda *args, **kwargs: info_messages.append((args, kwargs)),
     )
-    monkeypatch.setattr("ui.widgets.sensor_diagnosis_window.QTimer.singleShot", lambda delay, func: None)
+    monkeypatch.setattr("hanluku_system_monitor.ui.widgets.sensor_diagnosis_window.QTimer.singleShot", lambda delay, func: None)
 
     management_window = CustomSensorManagementWindow(main_window)
     action_handler.custom_sensor_management_window = management_window
@@ -1251,7 +1251,11 @@ def test_sensor_explorer_add_as_custom_sensor_updates_management_window(qtbot, m
     qtbot.addWidget(diagnosis_window)
     diagnosis_window._add_as_custom_sensor(
         {
+            "sensor_id": "/cpu/package",
             "identifier": "/cpu/package",
+            "device_id": "CPU-id",
+            "provider": "fake",
+            "unit": "C",
             "hardware_name": "CPU",
             "sensor_name": "Package",
             "display_name": "Package",
@@ -1307,8 +1311,8 @@ def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(q
             return ["german", "english"]
 
     hw_manager = SimpleNamespace(
-        cpus=[SimpleNamespace(Identifier="cpu-1", Name="CPU 1")],
-        gpus=[SimpleNamespace(Identifier="gpu-1", Name="GPU 1")],
+            cpus=[SimpleNamespace(id="cpu-1", name="CPU 1")],
+            gpus=[SimpleNamespace(id="gpu-1", name="GPU 1")],
         gpu_supported=True,
         get_available_network_interfaces=lambda: ["Ethernet"],
         get_available_disk_partitions=lambda: ["C:"],

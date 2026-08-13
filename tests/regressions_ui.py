@@ -14,38 +14,39 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox
 
-from config import config as config_module
-from config.constants import SettingsKey, DisplayMode, ValueFormat
-from core.app_context import AppContext, StartupAction
-from core.background_widget import BackgroundWidget
-from core.data_handler import DataHandler
-from core.hardware_manager import HardwareManager, HardwareSelectionState
-from core.main_window import SystemMonitor
-from detachable.detachable_manager import DetachableManager
-from detachable.detachable_widget import DetachableWidget
-from tray.tray_icon_manager import TrayIconManager
-from tray.tray_menu_builder import TrayMenuBuilder
-from core.sensor_mapping import (
+from hanluku_system_monitor.config import config as config_module
+from hanluku_system_monitor.config.constants import SettingsKey, DisplayMode, ValueFormat
+from hanluku_system_monitor.core.app_context import AppContext, StartupAction
+from hanluku_system_monitor.core.background_widget import BackgroundWidget
+from hanluku_system_monitor.core.data_handler import DataHandler
+from hanluku_system_monitor.core.hardware_manager import HardwareManager, HardwareSelectionState
+from hanluku_system_monitor.core.main_window import SystemMonitor
+from hanluku_system_monitor.hardware.models import CapabilitySet, DeviceKind, MetricRole
+from hanluku_system_monitor.detachable.detachable_manager import DetachableManager
+from hanluku_system_monitor.detachable.detachable_widget import DetachableWidget
+from hanluku_system_monitor.tray.tray_icon_manager import TrayIconManager
+from hanluku_system_monitor.tray.tray_menu_builder import TrayMenuBuilder
+from hanluku_system_monitor.core.sensor_mapping import (
     diagnose_sensor_matching,
     get_available_sensors_for_hardware,
     is_hardware_compatible,
 )
-from monitoring.history_manager import HistoryManager
-from monitoring.hardware_monitor import HardwareMonitorWorker
-from monitoring.performance_tracker import PerformanceTracker
-from tray.action_handler import ActionHandler
-from ui.ui_manager import UIManager
-from ui.widgets.alarm_settings_window import AlarmSettingsWindow
-from ui.widgets.color_management_window import ColorManagementWindow
-from ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
-from ui.widgets.health_status_window import HealthStatusWindow
-from ui.widgets.reorder_window import ReorderWindow
-from ui.widgets.sensor_diagnosis_window import (
+from hanluku_system_monitor.monitoring.history_manager import HistoryManager
+from hanluku_system_monitor.monitoring.hardware_monitor import HardwareMonitorWorker
+from hanluku_system_monitor.monitoring.performance_tracker import PerformanceTracker
+from hanluku_system_monitor.tray.action_handler import ActionHandler
+from hanluku_system_monitor.ui.ui_manager import UIManager
+from hanluku_system_monitor.ui.widgets.alarm_settings_window import AlarmSettingsWindow
+from hanluku_system_monitor.ui.widgets.color_management_window import ColorManagementWindow
+from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
+from hanluku_system_monitor.ui.widgets.health_status_window import HealthStatusWindow
+from hanluku_system_monitor.ui.widgets.reorder_window import ReorderWindow
+from hanluku_system_monitor.ui.widgets.sensor_diagnosis_window import (
     DiagnosisWorkerThread,
     SPECIFIC_SENSOR_OPTIONS,
     SensorDiagnosisWindow,
 )
-from utils.settings_manager import SettingsManager
+from hanluku_system_monitor.utils.settings_manager import SettingsManager
 
 
 class ActionHandlerRegressionTests(unittest.TestCase):
@@ -140,8 +141,8 @@ class ActionHandlerRegressionTests(unittest.TestCase):
             set_setting=lambda key, value: events.append(("set", key, value)),
         )
 
-        with patch("tray.action_handler.QInputDialog.getInt", return_value=(2500, True)), \
-             patch("tray.action_handler.QTimer.singleShot") as mock_single_shot:
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getInt", return_value=(2500, True)), \
+             patch("hanluku_system_monitor.tray.action_handler.QTimer.singleShot") as mock_single_shot:
             ActionHandler.show_update_interval_dialog(handler)
 
         mock_single_shot.assert_not_called()
@@ -162,8 +163,8 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         )
         handler.translator = SimpleNamespace(translate=lambda key, **kwargs: key)
 
-        with patch("tray.action_handler.QInputDialog.getText", return_value=(" Test ", True)), \
-             patch("tray.action_handler.QMessageBox.critical") as mock_critical:
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getText", return_value=(" Test ", True)), \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
             ActionHandler.prompt_and_save_layout(handler)
 
         self.assertEqual(events, ["sync"])
@@ -181,9 +182,9 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         )
         handler.translator = SimpleNamespace(translate=lambda key, **kwargs: key)
 
-        with patch("tray.action_handler.QInputDialog.getItem", return_value=("layout-a", True)), \
-             patch("tray.action_handler.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
-             patch("tray.action_handler.QMessageBox.critical") as mock_critical:
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getItem", return_value=("layout-a", True)), \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
             ActionHandler.manage_layouts(handler)
 
         self.assertEqual(events, [])
@@ -195,9 +196,9 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         handler.translator = SimpleNamespace(translate=lambda key, **kwargs: key)
         handler.settings_manager = SimpleNamespace(export_settings=lambda path: False)
 
-        with patch("tray.action_handler.QFileDialog.getSaveFileName", return_value=("settings.json", "")), \
-             patch("tray.action_handler.QMessageBox.information") as mock_info, \
-             patch("tray.action_handler.QMessageBox.critical") as mock_critical:
+        with patch("hanluku_system_monitor.tray.action_handler.QFileDialog.getSaveFileName", return_value=("settings.json", "")), \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.information") as mock_info, \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
             ActionHandler.export_settings(handler)
 
         mock_info.assert_not_called()
@@ -211,12 +212,12 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         handler.settings_manager = SimpleNamespace(import_settings=lambda path: True)
 
         with patch(
-            "tray.action_handler.QMessageBox.question",
+            "hanluku_system_monitor.tray.action_handler.QMessageBox.question",
             return_value=QMessageBox.StandardButton.Yes,
         ), \
-             patch("tray.action_handler.QFileDialog.getOpenFileName", return_value=("settings.json", "")), \
-             patch("tray.action_handler.QMessageBox.information") as mock_info, \
-             patch("tray.action_handler.QMessageBox.critical") as mock_critical:
+             patch("hanluku_system_monitor.tray.action_handler.QFileDialog.getOpenFileName", return_value=("settings.json", "")), \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.information") as mock_info, \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
             ActionHandler.import_settings(handler)
 
         mock_info.assert_called_once()
@@ -231,11 +232,11 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         handler.settings_manager = SimpleNamespace(reset_to_defaults=lambda: False)
 
         with patch(
-            "tray.action_handler.QMessageBox.question",
+            "hanluku_system_monitor.tray.action_handler.QMessageBox.question",
             return_value=QMessageBox.StandardButton.Yes,
         ), \
-             patch("tray.action_handler.QMessageBox.information") as mock_info, \
-             patch("tray.action_handler.QMessageBox.critical") as mock_critical:
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.information") as mock_info, \
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
             ActionHandler.reset_settings_to_default(handler)
 
         mock_info.assert_not_called()
@@ -252,11 +253,11 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         )
 
         with patch(
-            "tray.action_handler.QMessageBox.question",
+            "hanluku_system_monitor.tray.action_handler.QMessageBox.question",
             return_value=QMessageBox.StandardButton.Yes,
         ), \
-             patch("tray.action_handler.QMessageBox.critical") as mock_critical, \
-             patch("tray.action_handler.QTimer.singleShot") as mock_single_shot:
+             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical, \
+             patch("hanluku_system_monitor.tray.action_handler.QTimer.singleShot") as mock_single_shot:
             ActionHandler.reset_all_settings(handler)
 
         self.assertEqual(events, [])
@@ -290,11 +291,11 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         )
 
         with patch(
-            "tray.action_handler.QMessageBox.question",
+            "hanluku_system_monitor.tray.action_handler.QMessageBox.question",
             return_value=QMessageBox.StandardButton.Yes,
         ), \
-             patch("tray.action_handler.save_layout") as mock_save_layout, \
-             patch("tray.action_handler.QTimer.singleShot") as mock_single_shot:
+             patch("hanluku_system_monitor.tray.action_handler.save_layout") as mock_save_layout, \
+             patch("hanluku_system_monitor.tray.action_handler.QTimer.singleShot") as mock_single_shot:
             ActionHandler.reset_all_settings(handler)
 
         self.assertEqual(
@@ -333,7 +334,7 @@ class ActionHandlerRegressionTests(unittest.TestCase):
             set_setting=lambda key, value: events.append(("set", key, value)),
         )
 
-        with patch("tray.action_handler.QInputDialog.getInt", return_value=(25, True)):
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getInt", return_value=(25, True)):
             ActionHandler.show_log_size_dialog(handler)
 
         self.assertEqual(
@@ -351,7 +352,7 @@ class ActionHandlerRegressionTests(unittest.TestCase):
             set_setting=lambda key, value: events.append(("set", key, value)),
         )
 
-        with patch("tray.action_handler.QInputDialog.getInt", return_value=(7, True)):
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getInt", return_value=(7, True)):
             ActionHandler.show_log_backup_dialog(handler)
 
         self.assertEqual(
@@ -371,7 +372,7 @@ class ActionHandlerRegressionTests(unittest.TestCase):
             set_setting=lambda key, value: events.append(("set", key, value)),
         )
 
-        with patch("tray.action_handler.QInputDialog.getDouble", return_value=(2.5, True)):
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getDouble", return_value=(2.5, True)):
             ActionHandler.show_blink_rate_dialog(handler)
 
         self.assertEqual(
@@ -449,7 +450,9 @@ class LanguageSwitchRegressionTests(unittest.TestCase):
         dummy_main_win = SimpleNamespace(
             translator=SimpleNamespace(translate=lambda key, **kwargs: f"T[{key}]"),
             settings_manager=SimpleNamespace(),
-            hw_manager=SimpleNamespace(lhm_support=True),
+            hw_manager=SimpleNamespace(
+                capabilities=CapabilitySet(roles=frozenset(MetricRole)),
+            ),
         )
         manager = UIManager.__new__(UIManager)
         manager.main_win = dummy_main_win
@@ -571,10 +574,10 @@ class LanguageSwitchRegressionTests(unittest.TestCase):
         main_window = SimpleNamespace(
             settings_manager=SimpleNamespace(get_setting=lambda key, default=None: default),
             translator=SimpleNamespace(translate=lambda key, **kwargs: key),
-            hw_manager=SimpleNamespace(lhm_error=None),
+            hw_manager=SimpleNamespace(hardware_error=None),
         )
 
-        with patch("tray.tray_icon_manager.QSystemTrayIcon", FakeTrayIcon), \
+        with patch("hanluku_system_monitor.tray.tray_icon_manager.QSystemTrayIcon", FakeTrayIcon), \
              patch.object(TrayIconManager, "rebuild_menu", lambda self: events.append("menu")), \
              patch.object(TrayIconManager, "update_tray_icon", lambda self: events.append("icon")):
             manager = TrayIconManager(main_window)
@@ -732,7 +735,7 @@ class AlarmSettingsWindowRegressionTests(unittest.TestCase):
             value,
         )
 
-        with patch("ui.widgets.alarm_settings_window.QMessageBox.warning") as mock_warning:
+        with patch("hanluku_system_monitor.ui.widgets.alarm_settings_window.QMessageBox.warning") as mock_warning:
             AlarmSettingsWindow.save_and_apply(dummy)
 
         mock_warning.assert_called_once()
@@ -801,7 +804,7 @@ class ColorManagementWindowRegressionTests(unittest.TestCase):
             line_edit,
         )
 
-        with patch("ui.widgets.color_management_window.QMessageBox.warning") as mock_warning:
+        with patch("hanluku_system_monitor.ui.widgets.color_management_window.QMessageBox.warning") as mock_warning:
             ColorManagementWindow._save_and_close(dummy)
 
         mock_warning.assert_called_once()
@@ -911,13 +914,13 @@ class HealthStatusWindowRegressionTests(unittest.TestCase):
 
 class SensorDiagnosisWindowRegressionTests(unittest.TestCase):
     def test_all_specific_test_targets_only_include_compatible_hardware(self):
-        cpu_hw = SimpleNamespace(Name="CPU", HardwareType="Cpu")
-        gpu_hw = SimpleNamespace(Name="GPU", HardwareType="GpuNvidia")
-        motherboard_hw = SimpleNamespace(Name="Board", HardwareType="Motherboard")
+        cpu_hw = SimpleNamespace(id="cpu", name="CPU", kind=DeviceKind.CPU)
+        gpu_hw = SimpleNamespace(id="gpu", name="GPU", kind=DeviceKind.GPU)
+        motherboard_hw = SimpleNamespace(id="board", name="Board", kind=DeviceKind.MOTHERBOARD)
         worker = DiagnosisWorkerThread(
             SimpleNamespace(
                 hw_manager=SimpleNamespace(
-                    computer=SimpleNamespace(Hardware=[motherboard_hw, cpu_hw, gpu_hw])
+                    catalog=SimpleNamespace(devices=[motherboard_hw, cpu_hw, gpu_hw])
                 ),
                 translator=SimpleNamespace(translate=lambda key, **kwargs: key),
             ),
@@ -926,7 +929,7 @@ class SensorDiagnosisWindowRegressionTests(unittest.TestCase):
 
         targets = worker._get_all_specific_test_targets()
         flattened = [
-            (canonical_name, [hw.Name for hw in hardware_list])
+            (canonical_name, [hw.name for hw in hardware_list])
             for canonical_name, _display_name_key, hardware_list in targets
         ]
 
@@ -936,20 +939,20 @@ class SensorDiagnosisWindowRegressionTests(unittest.TestCase):
             self.assertEqual(names, ["GPU"], canonical_name)
 
     def test_get_compatible_hardware_items_filters_out_mismatched_hardware(self):
-        cpu_hw = SimpleNamespace(Name="CPU", HardwareType="Cpu")
-        motherboard_hw = SimpleNamespace(Name="Board", HardwareType="Motherboard")
+        cpu_hw = SimpleNamespace(id="cpu", name="CPU", kind=DeviceKind.CPU)
+        motherboard_hw = SimpleNamespace(id="board", name="Board", kind=DeviceKind.MOTHERBOARD)
         dummy = SimpleNamespace(
             sensor_combo=SimpleNamespace(currentData=lambda: "CPU_PACKAGE_TEMP"),
             main_app=SimpleNamespace(
                 hw_manager=SimpleNamespace(
-                    computer=SimpleNamespace(Hardware=[motherboard_hw, cpu_hw]),
+                    catalog=SimpleNamespace(devices=[motherboard_hw, cpu_hw]),
                 )
             ),
         )
 
         compatible = SensorDiagnosisWindow._get_compatible_hardware_items(dummy)
 
-        self.assertEqual([hw.Name for hw in compatible], ["CPU"])
+        self.assertEqual([hw.name for hw in compatible], ["CPU"])
 
     def test_build_cache_info_text_counts_only_runtime_entries_and_keeps_prefix(self):
         dummy = SimpleNamespace(

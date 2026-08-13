@@ -1,14 +1,15 @@
 import unittest
 from types import SimpleNamespace
 
-from config.constants import SettingsKey
-from core.sensor_mapping import (
+from hanluku_system_monitor.config.constants import SettingsKey
+from hanluku_system_monitor.core.sensor_mapping import (
     diagnose_sensor_matching,
     get_available_sensors_for_hardware,
     is_hardware_compatible,
 )
-from ui.ui_manager import UIManager
-from ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
+from hanluku_system_monitor.hardware.models import CapabilitySet
+from hanluku_system_monitor.ui.ui_manager import UIManager
+from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
 
 
 class CustomSensorManagementRegressionTests(unittest.TestCase):
@@ -75,6 +76,7 @@ class UIManagerCustomSensorRegressionTests(unittest.TestCase):
             SettingsKey.CUSTOM_SENSORS.value: {
                 "live": {"enabled": True},
                 "disabled": {"enabled": False},
+                "foreign": {"enabled": True, "compatible": False},
             },
         }
         events = []
@@ -92,7 +94,10 @@ class UIManagerCustomSensorRegressionTests(unittest.TestCase):
             set_setting=set_setting,
         )
         manager.main_win = SimpleNamespace(
-            hw_manager=SimpleNamespace(storage_sensors={}),
+            hw_manager=SimpleNamespace(
+                storage_sensors={},
+                capabilities=CapabilitySet(),
+            ),
         )
 
         UIManager.update_dynamic_metric_order(manager)

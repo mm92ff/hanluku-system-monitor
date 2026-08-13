@@ -6,6 +6,31 @@ The latest tagged version currently available in the repository is `v1.1.1-beta`
 
 ## [Unreleased]
 
+### Added
+
+- Added Linux support through a normalized provider architecture with `hwmon`, NVIDIA NVML and AMD `amdgpu` sources.
+- Added stable Linux device/sensor identifiers, capability-driven widgets and provider diagnostics.
+- Added Linux PyInstaller, `.desktop` and Debian-package definitions plus native Windows/Linux CI artifact jobs.
+- Added settings schema v2 migration for provider-aware custom sensors.
+- Added a deterministic production fake provider, provider-latency/partial-error reporting and sensor/provider backoff.
+- Added PCI-based Linux GPU deduplication and AMD APU clock parsing from `pp_dpm_*`.
+- Added pre-migration settings backups, explicit incompatible-sensor handling and provider/fingerprint-scoped cache metadata.
+- Added wheel verification, Debian install/upgrade/uninstall CI, dual-platform tag releases and bundled third-party notices.
+
+### Changed
+
+- Converted the repository to an installable `src/hanluku_system_monitor` package shared by Windows and Linux.
+- Isolated LibreHardwareMonitor and `pythonnet` behind the Windows provider.
+- Refactored monitoring, tray, diagnosis and sensor explorer code to consume normalized models and snapshots.
+- Linux configuration now follows `XDG_CONFIG_HOME`; native Wayland limitations are diagnosed explicitly.
+- Sensor Explorer and CSV exports now expose stable/native IDs, provider, unit, role and read status.
+
+### Tests
+
+- Added provider contract, Linux fake-sysfs/NVML/AMD, settings migration, architecture and packaging tests.
+- Added an executable Linux artifact smoke test and retained the Windows EXE smoke path.
+- Added regression coverage for migration backups, portable imports, UI capability scenarios, multi-GPU stability, deduplication and partial provider failure.
+
 ## [v1.1.1-beta] - 2026-03-22
 
 ### Changed

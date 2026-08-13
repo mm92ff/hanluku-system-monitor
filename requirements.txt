@@ -1,0 +1,4 @@
+# Compatibility input for launchers and users that still install via
+# requirements files. Runtime dependencies and platform markers live in
+# pyproject.toml.
+-e .

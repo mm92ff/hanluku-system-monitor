@@ -14,38 +14,38 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox
 
-from config import config as config_module
-from config.constants import SettingsKey, DisplayMode, ValueFormat
-from core.app_context import AppContext, StartupAction
-from core.background_widget import BackgroundWidget
-from core.data_handler import DataHandler
-from core.hardware_manager import HardwareManager, HardwareSelectionState
-from core.main_window import SystemMonitor
-from detachable.detachable_manager import DetachableManager
-from detachable.detachable_widget import DetachableWidget
-from tray.tray_icon_manager import TrayIconManager
-from tray.tray_menu_builder import TrayMenuBuilder
-from core.sensor_mapping import (
+from hanluku_system_monitor.config import config as config_module
+from hanluku_system_monitor.config.constants import SettingsKey, DisplayMode, ValueFormat
+from hanluku_system_monitor.core.app_context import AppContext, StartupAction
+from hanluku_system_monitor.core.background_widget import BackgroundWidget
+from hanluku_system_monitor.core.data_handler import DataHandler
+from hanluku_system_monitor.core.hardware_manager import HardwareManager, HardwareSelectionState
+from hanluku_system_monitor.core.main_window import SystemMonitor
+from hanluku_system_monitor.detachable.detachable_manager import DetachableManager
+from hanluku_system_monitor.detachable.detachable_widget import DetachableWidget
+from hanluku_system_monitor.tray.tray_icon_manager import TrayIconManager
+from hanluku_system_monitor.tray.tray_menu_builder import TrayMenuBuilder
+from hanluku_system_monitor.core.sensor_mapping import (
     diagnose_sensor_matching,
     get_available_sensors_for_hardware,
     is_hardware_compatible,
 )
-from monitoring.history_manager import HistoryManager
-from monitoring.hardware_monitor import HardwareMonitorWorker
-from monitoring.performance_tracker import PerformanceTracker
-from tray.action_handler import ActionHandler
-from ui.ui_manager import UIManager
-from ui.widgets.alarm_settings_window import AlarmSettingsWindow
-from ui.widgets.color_management_window import ColorManagementWindow
-from ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
-from ui.widgets.health_status_window import HealthStatusWindow
-from ui.widgets.reorder_window import ReorderWindow
-from ui.widgets.sensor_diagnosis_window import (
+from hanluku_system_monitor.monitoring.history_manager import HistoryManager
+from hanluku_system_monitor.monitoring.hardware_monitor import HardwareMonitorWorker
+from hanluku_system_monitor.monitoring.performance_tracker import PerformanceTracker
+from hanluku_system_monitor.tray.action_handler import ActionHandler
+from hanluku_system_monitor.ui.ui_manager import UIManager
+from hanluku_system_monitor.ui.widgets.alarm_settings_window import AlarmSettingsWindow
+from hanluku_system_monitor.ui.widgets.color_management_window import ColorManagementWindow
+from hanluku_system_monitor.ui.widgets.custom_sensor_management_window import CustomSensorManagementWindow
+from hanluku_system_monitor.ui.widgets.health_status_window import HealthStatusWindow
+from hanluku_system_monitor.ui.widgets.reorder_window import ReorderWindow
+from hanluku_system_monitor.ui.widgets.sensor_diagnosis_window import (
     DiagnosisWorkerThread,
     SPECIFIC_SENSOR_OPTIONS,
     SensorDiagnosisWindow,
 )
-from utils.settings_manager import SettingsManager
+from hanluku_system_monitor.utils.settings_manager import SettingsManager
 
 
 class DetachableManagerRegressionTests(unittest.TestCase):
@@ -97,7 +97,7 @@ class DetachableManagerRegressionTests(unittest.TestCase):
     def test_save_layout_as_rolls_back_when_persist_fails(self):
         manager = self._make_manager()
 
-        with patch("detachable.detachable_manager.save_layout", return_value=False):
+        with patch("hanluku_system_monitor.detachable.detachable_manager.save_layout", return_value=False):
             result = DetachableManager.save_layout_as(manager, "layout-a")
 
         self.assertFalse(result)
@@ -117,7 +117,7 @@ class DetachableManagerRegressionTests(unittest.TestCase):
         manager.layouts = {"layout-a": {"widgets": {}}}
         manager.active_layout_name = "layout-a"
 
-        with patch("detachable.detachable_manager.save_layout", return_value=False):
+        with patch("hanluku_system_monitor.detachable.detachable_manager.save_layout", return_value=False):
             result = DetachableManager.delete_layout(manager, "layout-a")
 
         self.assertFalse(result)
@@ -250,7 +250,7 @@ class DisplayRegressionTests(unittest.TestCase):
         manager.hidden_widget_states = {"cpu": {"pos": [50, 60], "width": 333}}
 
         with patch(
-            "detachable.detachable_manager.DetachableWidget",
+            "hanluku_system_monitor.detachable.detachable_manager.DetachableWidget",
             self._DummyDetachableWidget,
         ):
             DetachableManager.detach_metric(manager, "cpu")
@@ -283,7 +283,7 @@ class DisplayRegressionTests(unittest.TestCase):
         builder.action_handler = SimpleNamespace(toggle_metric_visibility=lambda *args: None)
         menu = self._DummyMenu()
 
-        with patch("tray.tray_menu_builder.QAction", self._DummyAction):
+        with patch("hanluku_system_monitor.tray.tray_menu_builder.QAction", self._DummyAction):
             TrayMenuBuilder._create_visibility_menu(builder, menu)
 
         self.assertEqual(len(menu.submenus), 1)
@@ -300,9 +300,9 @@ class HardwareSelectionMenuRegressionTests(unittest.TestCase):
         builder.translator = SimpleNamespace(translate=lambda key, **kwargs: {"shared_auto": "Auto"}.get(key, key))
         builder.main_win = SimpleNamespace(
             hw_manager=SimpleNamespace(
-                cpus=[SimpleNamespace(Identifier="cpu0", Name="CPU 0")],
+                cpus=[SimpleNamespace(id="cpu0", name="CPU 0")],
                 gpu_supported=True,
-                gpus=[SimpleNamespace(Identifier="gpu0", Name="GPU 0")],
+                gpus=[SimpleNamespace(id="gpu0", name="GPU 0")],
                 get_available_network_interfaces=lambda: [],
                 get_available_disk_partitions=lambda: [],
                 get_available_disks=lambda: [],

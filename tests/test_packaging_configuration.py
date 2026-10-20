@@ -43,6 +43,7 @@ def test_root_desktop_launchers_resolve_the_checkout_from_desktop_file_location(
     assert "os.path.join(os.getcwd(),name)" in gui_launcher
     assert "'scripts','run-dev-linux.sh'" in gui_launcher
     assert "'--desktop'" in gui_launcher
+    assert "'--with-pytest'" in gui_launcher
     assert '" %k' in gui_launcher
     assert "Terminal=false" in gui_launcher
     assert "GIO_LAUNCHED_DESKTOP_FILE" in backup_launcher

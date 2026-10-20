@@ -46,6 +46,8 @@ class ActionHandler:
         self.translator = main_window.translator
         self.settings_manager = main_window.settings_manager
         self.autostart_manager = AutostartManager()
+        self._last_hidden_widget = None
+        self._hide_notice = None
 
         # Instanzvariablen für Fenster, um sie wiederverwenden zu können
         self.reorder_window: Optional[ReorderWindow] = None
@@ -60,6 +62,7 @@ class ActionHandler:
         self.custom_sensor_management_window: Optional[CustomSensorManagementWindow] = None
         self.help_window: Optional[HelpWindow] = None
         self.monitoring_window: Optional[MonitoringWindow] = None
+        self._active_layout_dialog: Optional[QDialog] = None
         self._window_registry = (
             ("reorder_window", ReorderWindow),
             ("color_management_window", ColorManagementWindow),
@@ -272,28 +275,68 @@ class ActionHandler:
                     self.translator.translate("dlg_layout_save_failed_text"),
                 )
                 return
-            self.main_win.tray_icon_manager.rebuild_menu()
+            QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
 
     def load_named_layout(self, name: str):
         self.main_win.detachable_manager.load_layout(name)
 
+    def _exec_layout_dialog(self, dialog: QDialog) -> int:
+        """Center layout dialogs on the system's primary monitor."""
+        screen = QApplication.primaryScreen()
+        self._active_layout_dialog = dialog
+        try:
+            dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+            dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+            dialog.show()
+            if screen is not None:
+                frame = dialog.frameGeometry()
+                frame.moveCenter(screen.availableGeometry().center())
+                dialog.move(frame.topLeft())
+            dialog.raise_()
+            dialog.activateWindow()
+            return dialog.exec()
+        finally:
+            self._active_layout_dialog = None
+            dialog.deleteLater()
+
+    def _select_layout_to_delete(self, user_layouts):
+        dialog = QInputDialog(self.main_win)
+        dialog.setWindowTitle(self.translator.translate("dlg_title_manage_layout"))
+        dialog.setLabelText(self.translator.translate("dlg_label_delete_layout"))
+        dialog.setComboBoxItems(user_layouts)
+        dialog.setComboBoxEditable(False)
+        accepted = self._exec_layout_dialog(dialog) == QDialog.DialogCode.Accepted
+        return dialog.textValue(), accepted
+
+    def _layout_message(self, icon, title, text, buttons=QMessageBox.StandardButton.Ok,
+                        default_button=QMessageBox.StandardButton.NoButton):
+        dialog = QMessageBox(icon, title, text, buttons, self.main_win)
+        if default_button != QMessageBox.StandardButton.NoButton:
+            dialog.setDefaultButton(default_button)
+        return self._exec_layout_dialog(dialog)
+
     def manage_layouts(self):
+        active_dialog = getattr(self, "_active_layout_dialog", None)
+        if active_dialog is not None:
+            active_dialog.raise_()
+            active_dialog.activateWindow()
+            return
         user_layouts = [name for name in self.main_win.detachable_manager.get_available_layout_names() if not name.startswith('_')]
         if not user_layouts:
-            QMessageBox.information(self.main_win, self.translator.translate("dlg_title_manage_layout"), self.translator.translate("dlg_info_no_layouts"))
+            self._layout_message(QMessageBox.Icon.Information, self.translator.translate("dlg_title_manage_layout"), self.translator.translate("dlg_info_no_layouts"))
             return
-        item, ok = QInputDialog.getItem(self.main_win, self.translator.translate("dlg_title_delete_layout"), self.translator.translate("dlg_label_delete_layout"), user_layouts, 0, False)
+        item, ok = self._select_layout_to_delete(user_layouts)
         if ok and item:
-            reply = QMessageBox.question(self.main_win, self.translator.translate("dlg_confirm_delete_layout_title"), self.translator.translate("dlg_confirm_delete_layout_text", layout_name=item), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            reply = self._layout_message(QMessageBox.Icon.Question, self.translator.translate("dlg_confirm_delete_layout_title"), self.translator.translate("dlg_confirm_delete_layout_text", layout_name=item), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
             if reply == QMessageBox.StandardButton.Yes:
                 if not self.main_win.detachable_manager.delete_layout(item):
-                    QMessageBox.critical(
-                        self.main_win,
+                    self._layout_message(
+                        QMessageBox.Icon.Critical,
                         self.translator.translate("shared_error_title"),
                         self.translator.translate("dlg_layout_delete_failed_text"),
                     )
                     return
-                self.main_win.tray_icon_manager.rebuild_menu()
+                QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
 
     def reset_all_settings(self):
         """
@@ -396,16 +439,70 @@ class ActionHandler:
         manager.layout_modified.emit()
 
     # Widget-Sichtbarkeit
+    def is_metric_visible(self, metric_key: str) -> bool:
+        widget = self.main_win.detachable_manager.active_widgets.get(metric_key)
+        return widget is not None and widget.isVisible()
+
     def toggle_metric_visibility(self, metric_key: str, visible: bool):
-        setting_key = f"show_{metric_key}"
-        self.settings_manager.set_setting(setting_key, visible)
         manager = self.main_win.detachable_manager
+        self.settings_manager.set_setting(f"show_{metric_key}", visible)
         if visible:
             if metric_key not in manager.active_widgets:
                 manager.detach_metric(metric_key)
+            elif widget := manager.active_widgets.get(metric_key):
+                widget.show()
+            if getattr(self, "_last_hidden_widget", None) == metric_key:
+                self._clear_hide_undo()
         else:
-             manager.attach_metric(metric_key)
-        self.main_win.tray_icon_manager.rebuild_menu()
+            was_present = metric_key in manager.active_widgets
+            manager.attach_metric(metric_key)
+            if was_present:
+                self._last_hidden_widget = metric_key
+                self._show_hide_notice(metric_key)
+        QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
+
+    def can_undo_widget_hide(self) -> bool:
+        key = getattr(self, "_last_hidden_widget", None)
+        return bool(key and key in self.main_win.ui_manager.metric_widgets
+                    and key not in self.main_win.detachable_manager.active_widgets)
+
+    def _clear_hide_undo(self):
+        self._last_hidden_widget = None
+        if notice := getattr(self, "_hide_notice", None):
+            notice.close()
+            notice.deleteLater()
+            self._hide_notice = None
+
+    def _show_hide_notice(self, metric_key: str):
+        from hanluku_system_monitor.ui.widgets.widget_hide_notice import WidgetHideNotice
+
+        if notice := getattr(self, "_hide_notice", None):
+            notice.close()
+            notice.deleteLater()
+        label = self.main_win.ui_manager.metric_widgets.get(metric_key, {}).get("full_text", metric_key).rstrip(":")
+        self._hide_notice = WidgetHideNotice(self.main_win, label, self.undo_last_widget_hide)
+        self._hide_notice.show_on_primary()
+
+    def undo_last_widget_hide(self):
+        if self.can_undo_widget_hide():
+            self.toggle_metric_visibility(self._last_hidden_widget, True)
+        else:
+            self._clear_hide_undo()
+
+    def show_all_widgets(self):
+        manager = self.main_win.detachable_manager
+        for key in self.main_win.ui_manager.metric_widgets:
+            self.settings_manager.set_setting(f"show_{key}", True)
+            if key not in manager.active_widgets:
+                manager.detach_metric(key)
+            if widget := manager.active_widgets.get(key):
+                widget.show()
+        self._clear_hide_undo()
+        QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
+
+    def recover_widgets_on_primary(self):
+        self.main_win.detachable_manager.move_widgets_to_primary()
+        QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
 
     # Custom Sensor Management
     def show_custom_sensor_management(self):

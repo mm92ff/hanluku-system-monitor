@@ -5,6 +5,7 @@ project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python_bin="${HANLUKU_PYTHON:-${project_root}/.venv/bin/python}"
 desktop_launch=0
 setup_only=0
+with_pytest=0
 app_arguments=()
 
 for argument in "$@"; do
@@ -14,6 +15,9 @@ for argument in "$@"; do
             ;;
         --setup-only)
             setup_only=1
+            ;;
+        --with-pytest)
+            with_pytest=1
             ;;
         *)
             app_arguments+=("${argument}")
@@ -124,6 +128,17 @@ if ! "${python_bin}" -c 'import hanluku_system_monitor, PySide6, psutil' \
         fail "Die Installation wurde beendet, aber benötigte Python-Module fehlen weiterhin."
     fi
     notify_user normal "Hanluku System Monitor" "Einrichtung abgeschlossen. Die GUI wird gestartet."
+fi
+
+if (( with_pytest == 1 )) && ! "${python_bin}" -c 'import pytest, pytestqt' \
+    >/dev/null 2>&1; then
+    echo "Installing pytest and pytest-qt into .venv..."
+    notify_user normal "Hanluku System Monitor" \
+        "Die Testwerkzeuge pytest und pytest-qt werden installiert."
+    run_setup_command "${python_bin}" -m pip install 'pytest>=8,<10' 'pytest-qt>=4.4,<5' \
+        || fail "pytest oder pytest-qt konnten nicht in .venv installiert werden."
+    "${python_bin}" -c 'import pytest, pytestqt' >/dev/null 2>&1 \
+        || fail "Die Installation wurde beendet, aber pytest oder pytest-qt fehlen weiterhin."
 fi
 
 if (( setup_only == 1 )); then

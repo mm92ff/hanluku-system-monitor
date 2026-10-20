@@ -49,8 +49,12 @@ class TrayIconManager:
 
     def rebuild_menu(self):
         """Rebuilds the context menu, essential after language changes."""
+        menu = self.tray_icon.contextMenu()
         builder = TrayMenuBuilder(self.main_win)
-        self.tray_icon.setContextMenu(builder.build())
+        if menu is None:
+            self.tray_icon.setContextMenu(builder.build())
+        else:
+            builder.build(menu)
 
     def refresh_language(self):
         """Aktualisiert sprachabhÃ¤ngige Tray-Texte."""

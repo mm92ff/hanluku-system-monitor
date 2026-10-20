@@ -189,19 +189,29 @@ class DisplayRegressionTests(unittest.TestCase):
         def setChecked(self, value):
             self.checked = value
 
+        def setEnabled(self, value):
+            self.enabled = value
+
     class _DummyMenu:
         def __init__(self, title=None):
             self.title = title
             self.submenus = []
             self.actions = []
+            self.aboutToShow = DisplayRegressionTests._DummySignal()
 
         def addMenu(self, title):
             submenu = DisplayRegressionTests._DummyMenu(title)
             self.submenus.append(submenu)
             return submenu
 
-        def addAction(self, action):
+        def addAction(self, action, callback=None):
+            if isinstance(action, str):
+                action = DisplayRegressionTests._DummyAction(action)
             self.actions.append(action)
+            return action
+
+        def addSeparator(self):
+            pass
 
     def test_toggle_metric_visibility_shows_widget_without_forcing_new_position(self):
         events = []
@@ -218,7 +228,8 @@ class DisplayRegressionTests(unittest.TestCase):
             tray_icon_manager=SimpleNamespace(rebuild_menu=lambda: events.append("menu")),
         )
 
-        ActionHandler.toggle_metric_visibility(handler, "cpu", True)
+        with patch("hanluku_system_monitor.tray.action_handler.QTimer.singleShot", side_effect=lambda delay, callback: callback()):
+            ActionHandler.toggle_metric_visibility(handler, "cpu", True)
 
         self.assertEqual(
             events,
@@ -263,7 +274,7 @@ class DisplayRegressionTests(unittest.TestCase):
         self.assertEqual(events[1][0], "restore")
         self.assertEqual(manager.hidden_widget_states, {})
 
-    def test_display_menu_excludes_custom_sensor_entries(self):
+    def test_display_menu_includes_custom_sensor_entries(self):
         settings = {
             SettingsKey.METRIC_ORDER.value: ["cpu", "custom_manual_cpu"],
             "show_cpu": True,
@@ -280,7 +291,14 @@ class DisplayRegressionTests(unittest.TestCase):
                 "custom_manual_cpu": {"full_text": "Manual CPU:"},
             }
         )
-        builder.action_handler = SimpleNamespace(toggle_metric_visibility=lambda *args: None)
+        builder.action_handler = SimpleNamespace(
+            toggle_metric_visibility=lambda *args: None,
+            show_all_widgets=lambda: None,
+            recover_widgets_on_primary=lambda: None,
+            undo_last_widget_hide=lambda: None,
+            can_undo_widget_hide=lambda: False,
+            is_metric_visible=lambda key: True,
+        )
         menu = self._DummyMenu()
 
         with patch("hanluku_system_monitor.tray.tray_menu_builder.QAction", self._DummyAction):
@@ -288,8 +306,8 @@ class DisplayRegressionTests(unittest.TestCase):
 
         self.assertEqual(len(menu.submenus), 1)
         self.assertEqual(
-            [action.text for action in menu.submenus[0].actions],
-            ["CPU"],
+            [action.text for group in menu.submenus[0].submenus for action in group.actions],
+            ["CPU", "Manual CPU"],
         )
 
 

@@ -182,13 +182,13 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         )
         handler.translator = SimpleNamespace(translate=lambda key, **kwargs: key)
 
-        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getItem", return_value=("layout-a", True)), \
-             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
-             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
+        with patch.object(handler, "_select_layout_to_delete", return_value=("layout-a", True)), \
+             patch.object(handler, "_layout_message", return_value=QMessageBox.StandardButton.Yes) as mock_message:
             ActionHandler.manage_layouts(handler)
 
         self.assertEqual(events, [])
-        mock_critical.assert_called_once()
+        self.assertEqual(mock_message.call_count, 2)
+        self.assertEqual(mock_message.call_args.args[0], QMessageBox.Icon.Critical)
 
     def test_export_settings_shows_error_dialog_on_export_failure(self):
         handler = ActionHandler.__new__(ActionHandler)

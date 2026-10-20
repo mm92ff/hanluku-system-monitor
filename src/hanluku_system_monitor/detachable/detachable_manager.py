@@ -138,6 +138,57 @@ class DetachableManager(QObject):
         if corrected:
             QTimer.singleShot(0, self._check_and_resolve_overlaps)
 
+    def move_widgets_to_primary(self):
+        """Recover active widgets, retaining groups that fit on the primary screen."""
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return
+        area = screen.availableGeometry()
+        if area.isEmpty():
+            return
+
+        blocks = []
+        visited = set()
+        for key in self.active_widgets:
+            if key in visited:
+                continue
+            group_id = self.group_manager.get_group_id(key)
+            members = self.group_manager.get_group_members(group_id) if group_id else {key}
+            keys = [candidate for candidate in self.active_widgets if candidate in members]
+            visited.update(keys)
+            bounds = QRect()
+            for candidate in keys:
+                bounds = bounds.united(self.active_widgets[candidate].geometry())
+            if bounds.width() <= area.width() and bounds.height() <= area.height():
+                blocks.append((keys, bounds))
+            else:
+                # A group larger than the screen cannot be recovered as one block.
+                for candidate in keys:
+                    self.group_manager.remove_from_group(candidate)
+                    widget = self.active_widgets[candidate]
+                    if widget.width() > area.width():
+                        widget.setFixedWidth(area.width())
+                    if widget.height() > area.height():
+                        widget.setFixedHeight(area.height())
+                    blocks.append(([candidate], widget.geometry()))
+
+        x, y, row_height = area.left(), area.top(), 0
+        for keys, bounds in blocks:
+            if x + bounds.width() > area.right() + 1:
+                x, y, row_height = area.left(), y + row_height + 8, 0
+            # If everything cannot fit at once, keep every block within reach.
+            target_y = min(y, area.bottom() - bounds.height() + 1)
+            delta = QPoint(x, target_y) - bounds.topLeft()
+            for key in keys:
+                widget = self.active_widgets[key]
+                widget.move(widget.pos() + delta)
+                widget.show()
+                widget.raise_()
+            x += bounds.width() + 8
+            row_height = max(row_height, bounds.height())
+        if blocks:
+            self.layout_modified.emit()
+
     def get_safe_position_for_new_widget(self, widget_size: QSize = QSize(200, 50)) -> QPoint:
         """Berechnet eine sichere, zentrierte Position für ein neues Widget."""
         if self.monitor_manager:

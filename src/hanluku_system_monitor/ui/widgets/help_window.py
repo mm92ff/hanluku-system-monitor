@@ -89,7 +89,7 @@ class HelpWindow(SafeWindow):
             <li>{t("help_custom_step3")}</li>
             <li>{t("help_custom_step4")}</li>
             <li>{t("help_custom_step5")}</li>
-            <li>{t("help_custom_step6")}</li>
+            <li>{t("help_custom_step6_widgets")}</li>
         </ol>
 
         <h2>{t("help_monitoring_heading")}</h2>

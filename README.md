@@ -17,8 +17,10 @@ scripts/run-dev-linux.sh
 Die GUI kann auch direkt per Doppelklick auf
 `start-hanluku-system-monitor.desktop` im Projekt-Root gestartet werden. Fehlt
 `.venv`, erstellt der Starter die Umgebung automatisch mit Python 3.11 oder
-neuer und installiert das Projekt samt Laufzeitabhängigkeiten. Fortschritt und
-Fehler werden per Desktop-Benachrichtigung gemeldet; Details stehen unter
+neuer und installiert das Projekt samt Laufzeitabhängigkeiten. Beim Start über
+die Desktop-Datei werden fehlende Testwerkzeuge (`pytest` und `pytest-qt`)
+ebenfalls in `.venv` installiert. Fortschritt und Fehler werden per
+Desktop-Benachrichtigung gemeldet; Details stehen unter
 `~/.cache/Hanluku-system-monitor/launcher.log`. Je nach Desktop-Umgebung muss die
 Datei beim ersten Start als vertrauenswürdig markiert beziehungsweise „Start
 erlauben“ gewählt werden.
@@ -112,6 +114,13 @@ With the layout function, you can save and load the arrangement, size, and setti
   - Reset Positions Only: Resets all widgets to the default stack without changing your color, font, or other settings.
   - Reset Everything: Completely resets the application to its factory state. All settings and layouts will be deleted.
 
+Showing and recovering widgets:
+  - Open **Show widgets** in the tray menu. Standard widgets and custom sensors are grouped by category, each with a checkbox reflecting its current visibility.
+  - **Show all widgets** restores individually hidden widgets as well as temporarily hidden widgets. Only available sensors are included.
+  - After hiding a widget, an **Undo** notice appears on the primary monitor for eight seconds. **Undo last hide** remains available in the menu for the last hidden widget during this session.
+  - **Bring back to primary monitor** moves active widgets onto the primary monitor and shows them. Individually hidden widgets remain hidden; use their checkbox or **Show all widgets** first if needed.
+  - Groups stay together when they fit. Oversized groups are separated to bring each widget into view. If the screen is too small for all widgets, some may overlap.
+
 Grouping Widgets:
 You can group widgets together so they move and behave as a single unit.
   - Stack Group (Vertical): Drag a widget directly below another until it docks magnetically. Both widgets will then always have the same width and move together.
@@ -125,7 +134,7 @@ The application can only display a selection of the most important sensors direc
   3. Expand the tree structure until you find the desired sensor (e.g., a case fan or a motherboard voltage).
   4. Right-click on the sensor and select 'Add as Custom Sensor'.
   5. Give it a descriptive name (e.g., 'Top Case Fan') and a unit (e.g., 'RPM') and save.
-  6. The new sensor will now appear in the main menu under 'Custom Sensors' and can be displayed as a widget.
+  6. The new sensor will now appear under 'Show widgets -> Custom Sensors'. Use 'Custom Sensors -> Manage' to edit sensor definitions.
 
 Monitoring & History:
 The application can record sensor data over a longer period to analyze trends.

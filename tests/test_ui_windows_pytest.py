@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QDialog, QMainWindow, QMenu, QMessageBox, QWidget
+import pytest
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMainWindow, QMenu, QMessageBox, QWidget
 
 from hanluku_system_monitor.config import default_values
 from hanluku_system_monitor.config.constants import DisplayMode, SettingsKey
@@ -1185,18 +1186,79 @@ def test_layout_dialog_flows_save_and_manage_delete(qtbot, monkeypatch):
         lambda *args, **kwargs: ("layout-a", True),
     )
     action_handler.prompt_and_save_layout()
+    qtbot.waitUntil(lambda: layout_events.count("rebuild") == 1)
 
     monkeypatch.setattr(
-        "hanluku_system_monitor.tray.action_handler.QInputDialog.getItem",
+        action_handler, "_select_layout_to_delete",
         lambda *args, **kwargs: ("layout-a", True),
     )
     monkeypatch.setattr(
-        "hanluku_system_monitor.tray.action_handler.QMessageBox.question",
+        action_handler, "_layout_message",
         lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
     )
     action_handler.manage_layouts()
 
+    qtbot.waitUntil(lambda: layout_events.count("rebuild") == 2)
     assert layout_events == ["sync", ("save", "layout-a"), "rebuild", ("delete", "layout-a"), "rebuild"]
+
+
+@pytest.mark.parametrize("available", [QRect(0, 1080, 1920, 1040), QRect(-1920, 0, 1920, 1080)])
+@pytest.mark.parametrize("has_layouts", [True, False])
+def test_manage_layouts_opens_real_dialogs_on_primary_monitor(qtbot, monkeypatch, available, has_layouts):
+    main_window = FakeMainWindow()
+    qtbot.addWidget(main_window)
+    deleted = []
+    main_window.detachable_manager = SimpleNamespace(
+        get_available_layout_names=lambda: ["_last_session", "test"] if has_layouts else ["_last_session"],
+        delete_layout=lambda name: deleted.append(name) or True,
+    )
+    handler = ActionHandler(main_window)
+    main_window.action_handler = handler
+    screen = SimpleNamespace(availableGeometry=lambda: available)
+    other_screen = SimpleNamespace(availableGeometry=lambda: QRect(1920, 0, 1920, 1080))
+    monkeypatch.setattr(QApplication, "primaryScreen", lambda: screen)
+    monkeypatch.setattr(QApplication, "screenAt", lambda _position: other_screen)
+    menu = QMenu()
+    qtbot.addWidget(menu)
+    TrayMenuBuilder(main_window)._create_window_menu(menu)
+    layouts = next(action.menu() for action in menu.actions() if action.text() == "menu_layouts")
+    manage = next(action for action in layouts.actions() if action.text() == "menu_layout_manage")
+    observed = []
+
+    def inspect_dialog():
+        dialog = handler._active_layout_dialog
+        observed.append((
+            dialog.isVisible(),
+            QRect(dialog.frameGeometry()),
+            bool(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint),
+        ))
+        handler.manage_layouts()
+        assert handler._active_layout_dialog is dialog
+        if isinstance(dialog, QInputDialog):
+            assert dialog.textValue() == "test"
+            dialog.accept()
+            QTimer.singleShot(0, inspect_dialog)
+        else:
+            button = QMessageBox.StandardButton.No if has_layouts else QMessageBox.StandardButton.Ok
+            dialog.button(button).click()
+
+    # An assertion failure must not leave a modal dialog blocking the test run.
+    watchdog = QTimer()
+    watchdog.setSingleShot(True)
+    watchdog.timeout.connect(lambda: handler._active_layout_dialog.reject() if handler._active_layout_dialog else None)
+    watchdog.start(3000)
+    QTimer.singleShot(0, inspect_dialog)
+    manage.trigger()
+    watchdog.stop()
+
+    assert len(observed) == (2 if has_layouts else 1)
+    for visible, geometry, on_top in observed:
+        assert visible and on_top
+        assert available.contains(geometry)
+        assert (geometry.center() - available.center()).manhattanLength() <= 2
+    assert handler._active_layout_dialog is None
+    assert not main_window.isVisible()
+    assert deleted == []
 
 
 def test_sensor_explorer_add_as_custom_sensor_updates_management_window(qtbot, monkeypatch):
@@ -1305,7 +1367,7 @@ def test_language_refresh_recreates_multiple_open_windows(qtbot):
     assert "help_heading_de" in help_after.text_edit.toPlainText()
 
 
-def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(qtbot):
+def test_tray_menu_builder_reflects_checked_states_and_includes_custom_metrics(qtbot):
     class Translator(MutableTranslator):
         def get_available_languages(self):
             return ["german", "english"]
@@ -1349,6 +1411,10 @@ def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(q
     main_window.context = SimpleNamespace(translator=main_window.translator)
     qtbot.addWidget(main_window)
 
+    main_window.detachable_manager.active_widgets = {
+        "cpu": SimpleNamespace(isVisible=lambda: True),
+        "custom_sensor1": SimpleNamespace(isVisible=lambda: True),
+    }
     action_handler = ActionHandler(main_window)
     main_window.action_handler = action_handler
     autostart_changes = []
@@ -1378,10 +1444,13 @@ def test_tray_menu_builder_reflects_checked_states_and_excludes_custom_metrics(q
     assert always_on_top_action.isChecked() is False
     assert lock_action.isChecked() is True
 
-    display_snapshot = find_snapshot_entry(snapshot, "menu_display")["submenu"]
-    assert [entry["text"] for entry in display_snapshot] == ["CPU", "RAM"]
-    assert display_snapshot[0]["checked"] is True
-    assert display_snapshot[1]["checked"] is False
+    display_snapshot = find_snapshot_entry(snapshot, "menu_show_widgets")["submenu"]
+    cpu_entry = find_snapshot_entry(display_snapshot, "win_color_category_cpu")["submenu"][0]
+    ram_entry = find_snapshot_entry(display_snapshot, "win_color_category_ram")["submenu"][0]
+    custom_entry = find_snapshot_entry(display_snapshot, "menu_custom_sensors")["submenu"][0]
+    assert cpu_entry["text"] == "CPU" and cpu_entry["checked"] is True
+    assert ram_entry["text"] == "RAM" and ram_entry["checked"] is False
+    assert custom_entry["text"] == "Custom Sensor" and custom_entry["checked"] is True
 
     config_snapshot = find_snapshot_entry(snapshot, "menu_config")["submenu"]
     autostart_entry = find_snapshot_entry(

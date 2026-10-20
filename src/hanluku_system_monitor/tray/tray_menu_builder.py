@@ -26,9 +26,12 @@ class TrayMenuBuilder:
         self.settings_manager = main_window.settings_manager
         self.translator = main_window.translator
 
-    def build(self) -> QMenu:
+    def build(self, menu: Optional[QMenu] = None) -> QMenu:
         """Baut das vollständige Tray-Menü auf."""
-        menu = QMenu()
+        if menu is None:
+            menu = QMenu()
+        else:
+            menu.clear()
 
         self._create_window_menu(menu)
         self._create_visibility_menu(menu)
@@ -107,23 +110,55 @@ class TrayMenuBuilder:
         menu.addAction(opacity_action)
 
     def _create_visibility_menu(self, menu: QMenu):
-        """Erstellt das Menü zur Sichtbarkeit der Metriken."""
-        display_menu = menu.addMenu(self.translator.translate("menu_display"))
-        metric_order = self.settings_manager.get_setting(SettingsKey.METRIC_ORDER.value, []) or list(self.ui_manager.metric_widgets.keys())
-        
-        for key in metric_order:
-            if key.startswith("custom_"):
-                continue
-            if not (widget_info := self.ui_manager.metric_widgets.get(key)):
-                continue
+        """All available widgets share one visibility menu."""
+        display_menu = menu.addMenu(self.translator.translate("menu_show_widgets"))
+        display_menu.addAction(self.translator.translate("menu_widgets_show_all"), self.action_handler.show_all_widgets)
+        display_menu.addAction(self.translator.translate("menu_widgets_primary"), self.action_handler.recover_widgets_on_primary)
+        undo = display_menu.addAction(self.translator.translate("menu_widgets_undo_hide"), self.action_handler.undo_last_widget_hide)
+        display_menu.addSeparator()
 
-            display_text = widget_info.get('full_text', key).strip().replace(':', '')
-            action = QAction(display_text, display_menu)
+        definitions = self.ui_manager.metric_widgets
+        order = self.settings_manager.get_setting(SettingsKey.METRIC_ORDER.value, []) or []
+        keys = list(dict.fromkeys([*order, *definitions]))
+        categories = {}
+        checks = {}
+        for key in keys:
+            if not (info := definitions.get(key)):
+                continue
+            if key.startswith("custom_"):
+                category = "menu_custom_sensors"
+            elif key.startswith("cpu"):
+                category = "win_color_category_cpu"
+            elif key.startswith("gpu"):
+                category = "win_color_category_gpu"
+            elif key == "ram":
+                category = "win_color_category_ram"
+            elif key.startswith(("disk", "storage_")):
+                category = "win_color_category_storage"
+            elif key == "net":
+                category = "win_color_category_network"
+            else:
+                category = "menu_widgets_other"
+            if category not in categories:
+                categories[category] = display_menu.addMenu(self.translator.translate(category))
+            action = QAction(info.get("full_text", key).strip().rstrip(":"), categories[category])
             action.setCheckable(True)
-            is_checked = self.settings_manager.get_setting(f"show_{key}", True)
-            action.setChecked(is_checked)
-            action.triggered.connect(partial(self.action_handler.toggle_metric_visibility, key, not is_checked))
-            display_menu.addAction(action)
+            action.triggered.connect(
+                lambda checked, metric_key=key: self.action_handler.toggle_metric_visibility(metric_key, checked)
+            )
+            categories[category].addAction(action)
+            checks[key] = action
+
+        def refresh_checks():
+            for key, action in checks.items():
+                action.setChecked(self.action_handler.is_metric_visible(key))
+            undo.setEnabled(self.action_handler.can_undo_widget_hide())
+
+        refresh_checks()
+        # Update existing actions without replacing an open/native tray menu.
+        display_menu.aboutToShow.connect(refresh_checks)
+        for submenu in categories.values():
+            submenu.aboutToShow.connect(refresh_checks)
 
     def _create_hardware_selection_menu(self, menu: QMenu):
         """Erstellt das Menü zur Hardware-Auswahl."""
@@ -162,30 +197,6 @@ class TrayMenuBuilder:
         manage_action.triggered.connect(self.action_handler.show_custom_sensor_management)
         custom_menu.addAction(manage_action)
         
-        custom_menu.addSeparator()
-        
-        custom_sensors = self.settings_manager.get_setting(SettingsKey.CUSTOM_SENSORS.value, {})
-        enabled_sensors = {
-            key: value
-            for key, value in custom_sensors.items()
-            if value.get('enabled', True) and value.get('compatible', True)
-        }
-        
-        if enabled_sensors:
-            for sensor_id, sensor_data in enabled_sensors.items():
-                metric_key = f"custom_{sensor_id}"
-                display_name = sensor_data.get('display_name', f"Custom {sensor_id}")
-                
-                action = QAction(display_name, custom_menu)
-                action.setCheckable(True)
-                is_checked = self.settings_manager.get_setting(f"show_{metric_key}", True)
-                action.setChecked(is_checked)
-                action.triggered.connect(partial(self.action_handler.toggle_metric_visibility, metric_key, not is_checked))
-                custom_menu.addAction(action)
-        else:
-            no_sensors_action = QAction(self.translator.translate("menu_custom_sensors_none"), custom_menu)
-            no_sensors_action.setEnabled(False)
-            custom_menu.addAction(no_sensors_action)
 
     def _create_tray_icon_menu(self, menu: QMenu):
         """Erstellt das Menü für die Tray-Icon-Einstellungen."""

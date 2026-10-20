@@ -73,6 +73,10 @@ env \
     "${checkout_root}/scripts/run-dev-linux.sh"
 
 echo "Testing desktop entry launch through GIO..."
+if "${checkout_root}/.venv/bin/python" -c 'import pytest, pytestqt' >/dev/null 2>&1; then
+    echo "pytest unexpectedly exists before the desktop launch." >&2
+    exit 1
+fi
 (
     cd "${checkout_root}"
     env \
@@ -96,6 +100,7 @@ for _ in {1..100}; do
     sleep 0.1
 done
 grep -Fq "Desktop session:" "${launcher_log}"
+"${checkout_root}/.venv/bin/python" -c 'import pytest, pytestqt'
 sleep 2
 if grep -Fq "CRITICAL" "${launcher_log}"; then
     echo "Desktop launcher logged a critical application error:" >&2

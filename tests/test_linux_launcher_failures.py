@@ -180,6 +180,44 @@ def test_launcher_reports_pip_failure_for_incomplete_venv(tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Linux launcher test")
+def test_launcher_installs_missing_pytest_only_once(tmp_path):
+    launcher = _isolated_launcher(tmp_path)
+    marker = tmp_path / "pytest-installed"
+    pip_log = tmp_path / "pip-arguments.txt"
+    _executable(
+        launcher.parents[1] / ".venv" / "bin" / "python",
+        "#!/bin/sh\n"
+        "if [ \"${1-}\" = '-c' ]; then\n"
+        "  case \"${2-}\" in\n"
+        "    *'import sys'*|*'import hanluku_system_monitor, PySide6, psutil'*) exit 0;;\n"
+        "    *'import pytest, pytestqt'*) test -f \"${HANLUKU_TEST_MARKER}\"; exit $?;;\n"
+        "  esac\n"
+        "fi\n"
+        "if [ \"${1-}\" = '-m' ] && [ \"${2-}\" = 'pip' ]; then\n"
+        "  printf '%s\\n' \"$@\" >>\"${HANLUKU_TEST_PIP_LOG}\"\n"
+        "  touch \"${HANLUKU_TEST_MARKER}\"\n"
+        "  exit 0\n"
+        "fi\n"
+        "exit 1\n",
+    )
+    environment = os.environ.copy()
+    environment["HANLUKU_TEST_MARKER"] = str(marker)
+    environment["HANLUKU_TEST_PIP_LOG"] = str(pip_log)
+
+    command = ["/bin/bash", str(launcher), "--with-pytest", "--setup-only"]
+    first = subprocess.run(command, env=environment, text=True, capture_output=True)
+    assert first.returncode == 0, first.stderr
+    assert marker.is_file()
+    pip_arguments = pip_log.read_text(encoding="utf-8")
+    assert "pytest>=8,<10" in pip_arguments
+    assert "pytest-qt>=4.4,<5" in pip_arguments
+
+    second = subprocess.run(command, env=environment, text=True, capture_output=True)
+    assert second.returncode == 0, second.stderr
+    assert pip_log.read_text(encoding="utf-8") == pip_arguments
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux launcher test")
 def test_launcher_removes_ld_library_path_from_the_gui_process(tmp_path):
     launcher = _isolated_launcher(tmp_path)
     result_path = tmp_path / "gui-environment.txt"

@@ -421,3 +421,15 @@ def test_real_windows_shortcut_round_trip_in_isolated_directory(tmp_path):
 
     manager.disable()
     assert not manager.entry_path.exists()
+
+
+def test_appimage_autostart_targets_persistent_file_not_temporary_mount(tmp_path, monkeypatch):
+    image = _write_file(tmp_path / 'Desktop' / 'Hanluku.AppImage')
+    mount = tmp_path / 'mount.AppDir'
+    executable = _write_file(mount / 'usr/lib/hanluku-system-monitor/hanluku-system-monitor')
+    monkeypatch.setenv('APPIMAGE', str(image))
+    monkeypatch.setenv('APPDIR', str(mount))
+    command = resolve_launch_command('linux', frozen=True, detect_project=False, executable=executable)
+    assert command == LaunchCommand(image.resolve(), (), image.parent.resolve(), 'appimage')
+    unrelated = _write_file(tmp_path / 'other' / 'hanluku-system-monitor')
+    assert resolve_launch_command('linux', frozen=True, detect_project=False, executable=unrelated).target == unrelated.resolve()

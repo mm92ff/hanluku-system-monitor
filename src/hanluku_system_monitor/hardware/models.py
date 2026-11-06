@@ -9,6 +9,7 @@ from typing import Any, Iterable, Mapping
 
 class DeviceKind(str, Enum):
     CPU = "cpu"
+    MEMORY = "memory"
     GPU = "gpu"
     STORAGE = "storage"
     MOTHERBOARD = "motherboard"
@@ -39,6 +40,9 @@ class SensorKind(str, Enum):
 
 class MetricRole(str, Enum):
     CPU_PACKAGE_TEMP = "cpu_package_temp"
+    CPU_PACKAGE_POWER = "cpu_package_power"
+    CPU_CORE_CLOCK = "cpu_core_clock"
+    RAM_TEMP = "ram_temp"
     GPU_CORE_TEMP = "gpu_core_temp"
     GPU_HOTSPOT_TEMP = "gpu_hotspot_temp"
     GPU_MEMORY_TEMP = "gpu_memory_temp"

@@ -121,9 +121,24 @@ class TrayMenuBuilder:
         order = self.settings_manager.get_setting(SettingsKey.METRIC_ORDER.value, []) or []
         keys = list(dict.fromkeys([*order, *definitions]))
         categories = {}
+        fans_menu = display_menu.addMenu(self.translator.translate('menu_fans'))
+        fans_menu.addAction(self.translator.translate('menu_fans_manage'), lambda: self.action_handler.show_fan_settings())
+        fans_menu.addSeparator()
+        fan_categories = {}
         checks = {}
         for key in keys:
             if not (info := definitions.get(key)):
+                continue
+            if key.startswith('fan_'):
+                group = info.get('fan_group', 'other')
+                if group not in fan_categories:
+                    fan_categories[group] = fans_menu.addMenu(self.translator.translate(f'fan_group_{group}'))
+                action = QAction(info.get('fan_name', info.get('full_text', key)).rstrip(':'), fan_categories[group])
+                action.setToolTip(info.get('fan_source', ''))
+                action.setCheckable(True)
+                action.triggered.connect(lambda checked, metric_key=key: self.action_handler.toggle_metric_visibility(metric_key, checked))
+                fan_categories[group].addAction(action)
+                checks[key] = action
                 continue
             if key.startswith("custom_"):
                 category = "menu_custom_sensors"
@@ -131,7 +146,7 @@ class TrayMenuBuilder:
                 category = "win_color_category_cpu"
             elif key.startswith("gpu"):
                 category = "win_color_category_gpu"
-            elif key == "ram":
+            elif key in {"ram", "ram_temp"}:
                 category = "win_color_category_ram"
             elif key.startswith(("disk", "storage_")):
                 category = "win_color_category_storage"
@@ -142,6 +157,12 @@ class TrayMenuBuilder:
             if category not in categories:
                 categories[category] = display_menu.addMenu(self.translator.translate(category))
             action = QAction(info.get("full_text", key).strip().rstrip(":"), categories[category])
+            tooltip_key = {
+                'cpu_power': 'cpu_power_tooltip', 'cpu_throttle': 'cpu_throttle_tooltip',
+                'cpu_freq_max': 'cpu_max_tooltip', 'cpu_load_max': 'cpu_load_max_tooltip',
+            }.get(key)
+            if tooltip_key:
+                action.setToolTip(self.translator.translate(tooltip_key))
             action.setCheckable(True)
             action.triggered.connect(
                 lambda checked, metric_key=key: self.action_handler.toggle_metric_visibility(metric_key, checked)
@@ -154,7 +175,13 @@ class TrayMenuBuilder:
                 action.setChecked(self.action_handler.is_metric_visible(key))
             undo.setEnabled(self.action_handler.can_undo_widget_hide())
 
+        if not fan_categories:
+            empty = fans_menu.addAction(self.translator.translate('fan_none'))
+            empty.setEnabled(False)
         refresh_checks()
+        fans_menu.aboutToShow.connect(refresh_checks)
+        for submenu in fan_categories.values():
+            submenu.aboutToShow.connect(refresh_checks)
         # Update existing actions without replacing an open/native tray menu.
         display_menu.aboutToShow.connect(refresh_checks)
         for submenu in categories.values():

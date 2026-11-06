@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from html import escape
 from datetime import datetime
 from typing import TYPE_CHECKING, List
 
@@ -10,6 +11,7 @@ from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFileDialog,
     QFormLayout,
     QGroupBox,
@@ -28,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from hanluku_system_monitor.config.constants import SettingsKey
 from hanluku_system_monitor.monitoring.history_manager import GRAPHABLE_METRICS_MAP
+from hanluku_system_monitor.monitoring.metric_units import UNITS, LABEL_KEYS, PEAK_METRICS
 from .base_window import (
     SafeWindow,
     configure_dialog_layout,
@@ -56,8 +59,9 @@ class MonitoringWindow(SafeWindow):
         self.ui_manager = main_app.ui_manager
 
         self.setWindowTitle(self.translator.translate("win_mon_title"))
-        configure_dialog_window(self, 800, 600)
+        configure_dialog_window(self, 900, 680, min_width=800, min_height=640)
 
+        self._historical_metrics = {}
         self._setup_ui()
         self._populate_sensor_list()
         self._load_settings()
@@ -82,7 +86,7 @@ class MonitoringWindow(SafeWindow):
         )
         control_form_layout = QFormLayout(control_group)
         configure_dialog_layout(control_form_layout, margins=(12, 12, 12, 12))
-        control_form_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        control_form_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         control_form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
 
         self.monitoring_enabled_checkbox = QCheckBox(
@@ -118,6 +122,11 @@ class MonitoringWindow(SafeWindow):
             self.translator.translate("win_mon_lbl_settings"),
             self.settings_widget,
         )
+        self.time_range_combo = QComboBox()
+        for label, hours in [('1 h', 1), ('6 h', 6), ('24 h', 24), ('168 h', 168), (self.translator.translate('win_mon_all_history'), None)]:
+            self.time_range_combo.addItem(label, hours)
+        control_form_layout.addRow(self.translator.translate('win_mon_time_range'), self.time_range_combo)
+        self.time_range_combo.currentIndexChanged.connect(self._on_time_range_changed)
         main_layout.addWidget(control_group)
 
         data_group = QGroupBox(self.translator.translate("win_mon_group_data"))
@@ -133,6 +142,7 @@ class MonitoringWindow(SafeWindow):
 
         right_panel = QWidget()
         right_layout = QVBoxLayout(right_panel)
+        right_layout.setContentsMargins(0, 0, 0, 0)
         self.graph_widget = GraphWidget(translator=self.translator)
 
         self.stats_label = QLabel(self.translator.translate("win_mon_stats_select_sensor"))
@@ -140,8 +150,15 @@ class MonitoringWindow(SafeWindow):
         style_info_label(self.stats_label, "subtle")
         self.stats_label.setWordWrap(True)
 
-        right_layout.addWidget(self.graph_widget)
-        right_layout.addWidget(self.stats_label, 0, Qt.AlignmentFlag.AlignRight)
+        interval_note = QLabel(self.translator.translate('win_mon_interval_peaks'))
+        style_info_label(interval_note)
+        data_layout.insertWidget(0, interval_note)
+        self.legend_label = QLabel()
+        self.legend_label.setWordWrap(True)
+        right_layout.addWidget(self.graph_widget, 1)
+        right_layout.addWidget(self.legend_label)
+        self.stats_label.setAlignment(Qt.AlignmentFlag.AlignRight)
+        right_layout.addWidget(self.stats_label)
         splitter.addWidget(right_panel)
         splitter.setSizes([250, 550])
 
@@ -161,9 +178,11 @@ class MonitoringWindow(SafeWindow):
         """Fuellt die Liste mit allen verfuegbaren und aufzeichenbaren Sensoren."""
         self.sensor_list_widget.clear()
 
-        all_metrics = {}
+        getter = getattr(self.history_manager, 'get_metric_catalog', None)
+        self._historical_metrics = getter() if callable(getter) else {}
+        all_metrics = {key: info['name'] for key, info in self._historical_metrics.items()}
         for key in GRAPHABLE_METRICS_MAP:
-            display_name = key
+            display_name = self.translator.translate(LABEL_KEYS[key]) if key in LABEL_KEYS else key
             if info := self.ui_manager.metric_widgets.get(key):
                 display_name = info.get("full_text", key).replace(":", "")
             else:
@@ -178,7 +197,7 @@ class MonitoringWindow(SafeWindow):
             all_metrics[key] = display_name
 
         for key, info in self.ui_manager.metric_widgets.items():
-            if key.startswith("storage_temp_") or key.startswith("custom_"):
+            if key.startswith(("storage_temp_", "custom_", "fan_")):
                 all_metrics[key] = info.get("full_text", key).replace(":", "")
 
         for key, display_name in sorted(all_metrics.items(), key=lambda item: item[1]):
@@ -219,6 +238,10 @@ class MonitoringWindow(SafeWindow):
         self.export_button.clicked.connect(self._on_export_clicked)
         self.close_button.clicked.connect(self.close_safely)
 
+    def _on_time_range_changed(self, _index):
+        self.HISTORY_WINDOW_HOURS = self.time_range_combo.currentData()
+        self._update_graph_and_stats()
+
     def _get_temperature_unit_symbol(self) -> str:
         return (
             " K"
@@ -227,13 +250,19 @@ class MonitoringWindow(SafeWindow):
         )
 
     def _resolve_metric_unit(self, metric_key: str) -> str:
-        if metric_key in {"cpu", "ram", "disk", "gpu_vram"}:
+        if metric_key in {'cpu_freq', 'cpu_freq_max'}:
+            return 'GHz'
+        if metric_key.startswith('fan_'):
+            return 'RPM'
+        if metric_key == 'cpu_throttle':
+            return self.translator.translate('win_mon_status_unit')
+        if metric_key in {"cpu", "cpu_load_max", "gpu_load", "ram", "disk", "gpu_vram"}:
             return "%"
         if metric_key in {"gpu_core_clock", "gpu_memory_clock"}:
             return "MHz"
-        if metric_key == "gpu_power":
+        if metric_key in {"gpu_power", "cpu_power"}:
             return "W"
-        if metric_key in {"cpu_temp", "gpu", "gpu_hotspot", "gpu_memory_temp"}:
+        if metric_key in {"cpu_temp", "ram_temp", "gpu", "gpu_hotspot", "gpu_memory_temp"}:
             return self._get_temperature_unit_symbol()
         if metric_key.startswith("storage_temp_"):
             return self._get_temperature_unit_symbol()
@@ -242,11 +271,11 @@ class MonitoringWindow(SafeWindow):
         if metric_key in {"net_upload", "net_download"}:
             return self.settings_manager.get_setting(SettingsKey.NETWORK_UNIT.value, "MBit/s")
         if metric_key.startswith("custom_"):
-            return self.main_win.context.data_handler.custom_sensors.get(metric_key, {}).get(
-                "unit",
-                "",
-            )
-        return ""
+            config = self.main_win.context.data_handler.custom_sensors.get(metric_key)
+            if config:
+                return config.get('unit', '')
+        unit = UNITS.get(metric_key) or self._historical_metrics.get(metric_key, {}).get('unit', '')
+        return self._get_temperature_unit_symbol() if unit == '°C' else unit
 
     def _get_metric_compatibility_key(self, metric_key: str) -> str:
         unit = self._resolve_metric_unit(metric_key)
@@ -255,8 +284,10 @@ class MonitoringWindow(SafeWindow):
     def _convert_history_value(self, metric_key: str, value: float | None) -> float | None:
         if value is None:
             return None
+        if metric_key in {'cpu_freq', 'cpu_freq_max'}:
+            return value / 1000.0
 
-        if metric_key in {"cpu_temp", "gpu", "gpu_hotspot", "gpu_memory_temp"} or metric_key.startswith(
+        if (not metric_key.startswith("custom_") and self._historical_metrics.get(metric_key, {}).get("unit") == "°C") or metric_key in {"cpu_temp", "ram_temp", "gpu", "gpu_hotspot", "gpu_memory_temp"} or metric_key.startswith(
             "storage_temp_"
         ):
             if self.settings_manager.get_setting(SettingsKey.TEMPERATURE_UNIT.value, "C") == "K":
@@ -309,7 +340,7 @@ class MonitoringWindow(SafeWindow):
 
         data_to_export = self.history_manager.get_data_for_metrics(
             selected_metrics,
-            hours_ago=None,
+            hours_ago=self.HISTORY_WINDOW_HOURS,
         )
         if not any(data_to_export.values()):
             QMessageBox.information(
@@ -342,13 +373,15 @@ class MonitoringWindow(SafeWindow):
                 display_name = key_to_display_name.get(metric_key, metric_key)
                 for timestamp, value in points:
                     readable_ts = datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M:%S")
-                    all_rows.append([readable_ts, display_name, value])
+                    converted = self._convert_history_value(metric_key, value)
+                    aggregation = 'gap' if value is None else ('interval_max' if metric_key in PEAK_METRICS else 'sample')
+                    all_rows.append([readable_ts, display_name, converted, self._resolve_metric_unit(metric_key), aggregation])
 
             all_rows.sort(key=lambda row: row[0])
 
             with open(file_path, "w", newline="", encoding="utf-8") as file_handle:
                 writer = csv.writer(file_handle)
-                writer.writerow(["timestamp", "sensor_name", "value"])
+                writer.writerow(["timestamp", "sensor_name", "value", "unit", "aggregation"])
                 writer.writerows(all_rows)
 
             QMessageBox.information(
@@ -414,6 +447,7 @@ class MonitoringWindow(SafeWindow):
 
         if not selected_metrics:
             self.graph_widget.set_data({})
+            self.legend_label.clear()
             self.stats_label.setText(self.translator.translate("win_mon_stats_select_sensor"))
             return
 
@@ -431,6 +465,11 @@ class MonitoringWindow(SafeWindow):
             current_unit=self._resolve_metric_unit(current_graph_metric_key),
         )
 
+        names = {self.sensor_list_widget.item(i).data(Qt.ItemDataRole.UserRole): self.sensor_list_widget.item(i).text() for i in range(self.sensor_list_widget.count())}
+        self.legend_label.setText(' &nbsp; '.join(
+            f'<span style="color:{self.graph_widget.colors[i % len(self.graph_widget.colors)]}">●</span> {escape(names.get(key, key))}'
+            for i, key in enumerate(graph_metrics)
+        ))
         first_metric_key = selected_metrics[0]
         stats = self.history_manager.get_session_stats(
             first_metric_key,
@@ -440,9 +479,11 @@ class MonitoringWindow(SafeWindow):
         max_v = self._convert_history_value(first_metric_key, stats.get("max"))
         avg_v = self._convert_history_value(first_metric_key, stats.get("avg"))
 
-        min_str = f"{min_v:.1f}" if min_v is not None else "-"
-        max_str = f"{max_v:.1f}" if max_v is not None else "-"
-        avg_str = f"{avg_v:.1f}" if avg_v is not None else "-"
+        unit = self._resolve_metric_unit(first_metric_key)
+        precision = 2 if unit == 'GHz' else (0 if unit == 'RPM' else 1)
+        def format_stat(value):
+            return f'{value:.{precision}f} {unit}'.strip() if value is not None else '-'
+        min_str, max_str, avg_str = map(format_stat, (min_v, max_v, avg_v))
 
         display_name = "N/A"
         for i in range(self.sensor_list_widget.count()):
@@ -468,9 +509,13 @@ class MonitoringWindow(SafeWindow):
     def export_language_refresh_state(self) -> dict:
         return {
             "selected_metrics": self._get_selected_metrics(),
+            "range_hours": self.HISTORY_WINDOW_HOURS,
         }
 
     def apply_language_refresh_state(self, state: dict):
+        range_index = self.time_range_combo.findData(state.get('range_hours', 1))
+        if range_index >= 0:
+            self.time_range_combo.setCurrentIndex(range_index)
         selected_metrics = set(state.get("selected_metrics", []))
         for i in range(self.sensor_list_widget.count()):
             item = self.sensor_list_widget.item(i)

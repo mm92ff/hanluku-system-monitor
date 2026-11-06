@@ -1181,10 +1181,11 @@ def test_layout_dialog_flows_save_and_manage_delete(qtbot, monkeypatch):
     qtbot.addWidget(main_window)
 
     action_handler = ActionHandler(main_window)
-    monkeypatch.setattr(
-        "hanluku_system_monitor.tray.action_handler.QInputDialog.getText",
-        lambda *args, **kwargs: ("layout-a", True),
-    )
+    def accept_save_dialog():
+        dialog = action_handler._active_layout_dialog
+        dialog.setTextValue("layout-a")
+        dialog.accept()
+    QTimer.singleShot(0, accept_save_dialog)
     action_handler.prompt_and_save_layout()
     qtbot.waitUntil(lambda: layout_events.count("rebuild") == 1)
 
@@ -1513,3 +1514,36 @@ def test_action_handler_reports_autostart_failure_and_rebuilds_menu(
     ]
     assert rebuild_calls == [True]
 
+
+
+@pytest.mark.parametrize("available", [QRect(0, 1080, 1920, 1040), QRect(-1920, 0, 1920, 1080)])
+def test_new_layout_dialog_is_above_widgets_on_primary_monitor(qtbot, monkeypatch, available):
+    main = FakeMainWindow()
+    qtbot.addWidget(main)
+    main.tray_icon_manager.rebuild_menu = lambda: None
+    saved = []
+    main.detachable_manager = SimpleNamespace(
+        _synchronize_group_layout=lambda: None,
+        save_layout_as=lambda name: saved.append(name) or True,
+    )
+    handler = ActionHandler(main)
+    monkeypatch.setattr(QApplication, 'primaryScreen', lambda: SimpleNamespace(availableGeometry=lambda: available))
+    observed = []
+    def inspect_and_save():
+        dialog = handler._active_layout_dialog
+        observed.append((dialog.isVisible(), QRect(dialog.frameGeometry()), bool(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)))
+        dialog.setTextValue('windows-vm-test')
+        dialog.accept()
+    watchdog = QTimer()
+    watchdog.setSingleShot(True)
+    watchdog.timeout.connect(lambda: handler._active_layout_dialog.reject() if handler._active_layout_dialog else None)
+    watchdog.start(3000)
+    QTimer.singleShot(0, inspect_and_save)
+    handler.prompt_and_save_layout()
+    watchdog.stop()
+    assert saved == ['windows-vm-test']
+    visible, geometry, on_top = observed[0]
+    assert visible and on_top
+    assert available.contains(geometry)
+    assert (geometry.center() - available.center()).manhattanLength() <= 2
+    assert handler._active_layout_dialog is None

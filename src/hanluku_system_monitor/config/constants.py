@@ -66,9 +66,17 @@ class SettingsKey(Enum):
     SELECTED_GPU_IDENTIFIER = "selected_gpu_identifier"
     SELECTED_CPU_IDENTIFIER = "selected_cpu_identifier"
     CUSTOM_SENSORS = "custom_sensors"
+    FAN_WIDGETS = "fan_widgets"
     CPU_COLOR = "cpu_color"
     CPU_TEMP_COLOR = "cpu_temp_color"
+    CPU_FREQ_COLOR = "cpu_freq_color"
+    CPU_THROTTLE_COLOR = "cpu_throttle_color"
+    CPU_POWER_COLOR = "cpu_power_color"
+    GPU_LOAD_COLOR = "gpu_load_color"
+    CPU_FREQ_MAX_COLOR = "cpu_freq_max_color"
+    CPU_LOAD_MAX_COLOR = "cpu_load_max_color"
     RAM_COLOR = "ram_color"
+    RAM_TEMP_COLOR = "ram_temp_color"
     DISK_COLOR = "disk_color"
     STORAGE_TEMP_COLOR = "storage_temp_color"
     DISK_IO_COLOR = "disk_io_color"
@@ -82,7 +90,14 @@ class SettingsKey(Enum):
     GPU_POWER_COLOR = "gpu_power_color"
     CPU_ALARM_COLOR = "cpu_alarm_color"
     CPU_TEMP_ALARM_COLOR = "cpu_temp_alarm_color"
+    CPU_FREQ_ALARM_COLOR = "cpu_freq_alarm_color"
+    CPU_THROTTLE_ALARM_COLOR = "cpu_throttle_alarm_color"
+    CPU_POWER_ALARM_COLOR = "cpu_power_alarm_color"
+    GPU_LOAD_ALARM_COLOR = "gpu_load_alarm_color"
+    CPU_FREQ_MAX_ALARM_COLOR = "cpu_freq_max_alarm_color"
+    CPU_LOAD_MAX_ALARM_COLOR = "cpu_load_max_alarm_color"
     RAM_ALARM_COLOR = "ram_alarm_color"
+    RAM_TEMP_ALARM_COLOR = "ram_temp_alarm_color"
     DISK_ALARM_COLOR = "disk_alarm_color"
     STORAGE_TEMP_ALARM_COLOR = "storage_temp_alarm_color"
     GPU_CORE_TEMP_ALARM_COLOR = "gpu_core_temp_alarm_color"
@@ -147,7 +162,14 @@ class SettingsKey(Enum):
     # Show/Hide Settings
     SHOW_CPU = "show_cpu"
     SHOW_CPU_TEMP = "show_cpu_temp"
+    SHOW_CPU_FREQ = "show_cpu_freq"
+    SHOW_CPU_THROTTLE = "show_cpu_throttle"
+    SHOW_CPU_POWER = "show_cpu_power"
+    SHOW_GPU_LOAD = "show_gpu_load"
+    SHOW_CPU_FREQ_MAX = "show_cpu_freq_max"
+    SHOW_CPU_LOAD_MAX = "show_cpu_load_max"
     SHOW_RAM = "show_ram"
+    SHOW_RAM_TEMP = "show_ram_temp"
     SHOW_DISK = "show_disk"
     SHOW_DISK_IO = "show_disk_io"
     SHOW_NET = "show_net"
@@ -207,7 +229,14 @@ COLOR_SETTING_KEYS = [
     SettingsKey.BACKGROUND_COLOR.value,
     SettingsKey.CPU_COLOR.value,
     SettingsKey.CPU_TEMP_COLOR.value,
+    SettingsKey.CPU_FREQ_COLOR.value,
+    SettingsKey.CPU_THROTTLE_COLOR.value,
+    SettingsKey.CPU_POWER_COLOR.value,
+    SettingsKey.GPU_LOAD_COLOR.value,
+    SettingsKey.CPU_FREQ_MAX_COLOR.value,
+    SettingsKey.CPU_LOAD_MAX_COLOR.value,
     SettingsKey.RAM_COLOR.value,
+    SettingsKey.RAM_TEMP_COLOR.value,
     SettingsKey.DISK_COLOR.value,
     SettingsKey.STORAGE_TEMP_COLOR.value,
     SettingsKey.DISK_IO_COLOR.value,
@@ -221,7 +250,14 @@ COLOR_SETTING_KEYS = [
     SettingsKey.GPU_POWER_COLOR.value,
     SettingsKey.CPU_ALARM_COLOR.value,
     SettingsKey.CPU_TEMP_ALARM_COLOR.value,
+    SettingsKey.CPU_FREQ_ALARM_COLOR.value,
+    SettingsKey.CPU_THROTTLE_ALARM_COLOR.value,
+    SettingsKey.CPU_POWER_ALARM_COLOR.value,
+    SettingsKey.GPU_LOAD_ALARM_COLOR.value,
+    SettingsKey.CPU_FREQ_MAX_ALARM_COLOR.value,
+    SettingsKey.CPU_LOAD_MAX_ALARM_COLOR.value,
     SettingsKey.RAM_ALARM_COLOR.value,
+    SettingsKey.RAM_TEMP_ALARM_COLOR.value,
     SettingsKey.DISK_ALARM_COLOR.value,
     SettingsKey.STORAGE_TEMP_ALARM_COLOR.value,
     SettingsKey.GPU_CORE_TEMP_ALARM_COLOR.value,
@@ -278,7 +314,14 @@ LABEL_SETTING_KEYS = [
 VISIBILITY_SETTING_KEYS = [
     SettingsKey.SHOW_CPU.value,
     SettingsKey.SHOW_CPU_TEMP.value,
+    SettingsKey.SHOW_CPU_FREQ.value,
+    SettingsKey.SHOW_CPU_THROTTLE.value,
+    SettingsKey.SHOW_CPU_POWER.value,
+    SettingsKey.SHOW_GPU_LOAD.value,
+    SettingsKey.SHOW_CPU_FREQ_MAX.value,
+    SettingsKey.SHOW_CPU_LOAD_MAX.value,
     SettingsKey.SHOW_RAM.value,
+    SettingsKey.SHOW_RAM_TEMP.value,
     SettingsKey.SHOW_DISK.value,
     SettingsKey.SHOW_DISK_IO.value,
     SettingsKey.SHOW_NET.value,
@@ -332,6 +375,7 @@ THRESHOLD_SETTING_KEYS = [
 ]
 
 SYSTEM_SETTING_KEYS = [
+    SettingsKey.FAN_WIDGETS.value,
     SettingsKey.METRIC_ORDER.value,
     SettingsKey.UPDATE_INTERVAL_MS.value,
     SettingsKey.DOCKING_GAP.value
@@ -391,8 +435,8 @@ class LogLevel(Enum):
 
 
 DEFAULT_METRIC_ORDER = [
-    "cpu", "cpu_temp", "ram", "disk", "disk_io", "net",
-    "gpu", "gpu_hotspot", "gpu_memory_temp", "gpu_vram", "gpu_core_clock",
+    "cpu", "cpu_temp", "cpu_freq", "cpu_freq_max", "cpu_load_max", "cpu_power", "cpu_throttle", "ram", "ram_temp", "disk", "disk_io", "net",
+    "gpu", "gpu_load", "gpu_hotspot", "gpu_memory_temp", "gpu_vram", "gpu_core_clock",
     "gpu_memory_clock", "gpu_power"
 ]
 

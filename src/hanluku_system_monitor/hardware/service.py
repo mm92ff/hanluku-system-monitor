@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from hanluku_system_monitor.hardware.models import (
     HardwareCatalog,
     MetricRole,
     SensorInfo,
+    SensorKind,
     SensorSnapshot,
 )
 from hanluku_system_monitor.hardware.provider import HardwareProvider
@@ -35,6 +37,7 @@ class HardwareSelectionState:
 
 CANONICAL_ROLE_MAP = {
     "CPU_PACKAGE_TEMP": MetricRole.CPU_PACKAGE_TEMP,
+    "RAM_TEMP": MetricRole.RAM_TEMP,
     "GPU_CORE_TEMP": MetricRole.GPU_CORE_TEMP,
     "GPU_HOTSPOT_TEMP": MetricRole.GPU_HOTSPOT_TEMP,
     "GPU_MEMORY_TEMP": MetricRole.GPU_MEMORY_TEMP,
@@ -235,6 +238,8 @@ class HardwareService:
         role_to_key = {
             MetricRole.CPU_PACKAGE_TEMP: ("cpu_temp", cpu_device_id),
             MetricRole.GPU_CORE_TEMP: ("gpu_core_temp", gpu_device_id),
+            MetricRole.GPU_LOAD: ("gpu_load_percent", gpu_device_id),
+            MetricRole.CPU_PACKAGE_POWER: ("cpu_power_w", cpu_device_id),
             MetricRole.GPU_HOTSPOT_TEMP: ("gpu_hotspot_temp", gpu_device_id),
             MetricRole.GPU_MEMORY_TEMP: ("gpu_memory_temp", gpu_device_id),
             MetricRole.GPU_CORE_CLOCK: ("gpu_core_clock", gpu_device_id),
@@ -244,7 +249,43 @@ class HardwareService:
         for role, (data_key, device_id) in role_to_key.items():
             sensor = self._sensor_for_role(role, device_id=device_id)
             if sensor and sensor.id in snapshot.values:
-                data[data_key] = snapshot.values[sensor.id]
+                try:
+                    value = float(snapshot.values[sensor.id])
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(value):
+                    if role == MetricRole.GPU_LOAD and not 0 <= value <= 100:
+                        continue
+                    if role == MetricRole.CPU_PACKAGE_POWER and value < 0:
+                        continue
+                    data[data_key] = value
+
+        core_clocks = []
+        for sensor in self.catalog.sensors_by_role(MetricRole.CPU_CORE_CLOCK):
+            if cpu_device_id and sensor.device_id != cpu_device_id:
+                continue
+            try:
+                value = float(snapshot.values[sensor.id])
+                if math.isfinite(value) and value > 0:
+                    core_clocks.append(value)
+            except (KeyError, TypeError, ValueError):
+                continue
+        if core_clocks:
+            data['cpu_freq_mhz'] = sum(core_clocks) / len(core_clocks)
+            data['cpu_freq_max_mhz'] = max(core_clocks)
+
+        # Show the hottest currently readable memory module; never substitute
+        # motherboard, CPU or GPU-memory temperatures for missing RAM readings.
+        ram_temperatures = []
+        for sensor in self.catalog.sensors_by_role(MetricRole.RAM_TEMP):
+            try:
+                value = float(snapshot.values[sensor.id])
+                if math.isfinite(value):
+                    ram_temperatures.append(value)
+            except (KeyError, TypeError, ValueError):
+                continue
+        if ram_temperatures:
+            data['ram_temp'] = max(ram_temperatures)
 
         used_sensor = self._sensor_for_role(MetricRole.GPU_VRAM_USED, device_id=gpu_device_id)
         total_sensor = self._sensor_for_role(MetricRole.GPU_VRAM_TOTAL, device_id=gpu_device_id)
@@ -271,6 +312,14 @@ class HardwareService:
                 })
         if storage_values:
             data["storage_temps"] = storage_values
+
+        from hanluku_system_monitor.hardware.fans import valid_rpm
+
+        data['fan_rpms'] = {
+            sensor.id: valid_rpm(snapshot.values.get(sensor.id))
+            for sensor in self.catalog.sensors
+            if sensor.kind == SensorKind.FAN and sensor.unit.upper() == 'RPM'
+        }
 
         custom_values: dict[str, float] = {}
         for config in (custom_sensors or {}).values():

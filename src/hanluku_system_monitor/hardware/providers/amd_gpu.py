@@ -61,7 +61,7 @@ class AmdGpuProvider(HardwareProvider):
         name: str,
         kind: SensorKind,
         unit: str,
-        role: MetricRole,
+        role: MetricRole | None,
         scale: float,
     ) -> None:
         if not path.is_file():
@@ -209,6 +209,12 @@ class AmdGpuProvider(HardwareProvider):
                         f"{prefix}{index}",
                     )
                     role = infer_role(DeviceKind.GPU, sensor_kind, label, prefix, index)
+                    if sensor_kind == SensorKind.FAN:
+                        self._add_path_sensor(
+                            sensors, device, path=input_path, suffix=f'hwmon:fan{index}',
+                            name=label, kind=sensor_kind, unit=unit, role=None, scale=scale,
+                        )
+                        continue
                     if role is None or role in seen_roles:
                         continue
                     # Prefer average power if both average and input exist; all

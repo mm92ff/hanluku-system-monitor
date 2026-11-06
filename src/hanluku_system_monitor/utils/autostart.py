@@ -60,6 +60,15 @@ def resolve_launch_command(
     """Resolve the most stable command for the current installation form."""
 
     system = _normalized_platform(platform_name)
+    python_executable = Path(executable or sys.executable).resolve()
+    is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
+    appimage, appdir = os.environ.get('APPIMAGE'), os.environ.get('APPDIR')
+    if system == 'linux' and is_frozen and appimage and appdir:
+        # A bundled process must belong to this AppImage mount; a parent app
+        # may itself export APPIMAGE, which must not redirect this launcher.
+        if python_executable.is_relative_to(Path(appdir).resolve()):
+            target = Path(appimage).resolve()
+            return LaunchCommand(target, (), target.parent, 'appimage')
     root = project_root
     if root is None and detect_project:
         root = _find_project_root()
@@ -74,8 +83,6 @@ def resolve_launch_command(
             if launcher.is_file():
                 return LaunchCommand(launcher, (), root, "project")
 
-    python_executable = Path(executable or sys.executable).resolve()
-    is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
     if is_frozen:
         return LaunchCommand(
             python_executable,

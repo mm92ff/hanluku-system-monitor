@@ -4,11 +4,15 @@ System Data Collector für Basis-Systemmetriken.
 Sammelt CPU, RAM und Festplatten-Auslastung über psutil.
 """
 
+import math
+import sys
+import threading
 import os
 import logging
 from typing import Dict
 
 from hanluku_system_monitor.utils.system_utils import psutil, PSUTIL_AVAILABLE
+from hanluku_system_monitor.monitoring.cpu_diagnostics import CpuDiagnostics
 
 # Konstante für die Umrechnung von Bytes in Gigabytes
 BYTES_TO_GB = 1024**3
@@ -23,6 +27,8 @@ class SystemDataCollector:
     def __init__(self, settings: dict):
         self.settings = settings
         self._cpu_initialized = False
+        self._cpu_load_max_thread = None
+        self.cpu_diagnostics = CpuDiagnostics()
         if PSUTIL_AVAILABLE:
             self._initialize_cpu_monitoring()
         logging.debug("SystemDataCollector initialisiert")
@@ -42,21 +48,59 @@ class SystemDataCollector:
         self.settings[key] = value
         logging.debug(f"SystemDataCollector Einstellung aktualisiert: {key} = {value}")
     
-    def collect_cpu_data(self) -> Dict[str, float]:
-        """Sammelt CPU-Auslastungsdaten."""
+    def collect_cpu_data(self) -> Dict[str, float | None]:
+        """Total load and the highest per-logical-CPU load over the sampling interval."""
+        data = {'cpu_percent': 0.0, 'cpu_load_max_percent': None}
         if not PSUTIL_AVAILABLE:
-            return {'cpu_percent': 0.0}
-
+            return data
         try:
             if not self._cpu_initialized:
                 self._initialize_cpu_monitoring()
-            
             cpu_percent = psutil.cpu_percent(interval=None)
-            return {'cpu_percent': max(0.0, min(100.0, cpu_percent))}
-        except Exception as e:
-            logging.error(f"CPU-Datensammlung fehlgeschlagen: {e}")
-            return {'cpu_percent': 0.0}
-    
+            data['cpu_percent'] = max(0.0, min(100.0, cpu_percent))
+        except Exception:
+            logging.debug('CPU load is unavailable', exc_info=True)
+
+        try:
+            # psutil keeps independent per-thread baselines for per-CPU samples.
+            # Prime in the actual worker thread; never publish its first sample.
+            thread_id = threading.get_ident()
+            readings = psutil.cpu_percent(interval=None, percpu=True) or []
+            if self._cpu_load_max_thread == thread_id:
+                valid = [float(value) for value in readings
+                         if value is not None and math.isfinite(float(value))
+                         and 0 <= float(value) <= 100]
+                data['cpu_load_max_percent'] = max(valid) if valid else None
+            self._cpu_load_max_thread = thread_id
+        except Exception:
+            logging.debug('Per-CPU load is unavailable', exc_info=True)
+        return data
+
+    def collect_cpu_frequency_data(self) -> Dict[str, float | None]:
+        """Mean of the reported logical-CPU frequencies, in MHz.
+
+        These are OS-reported readings, not measured effective execution clocks.
+        Some platforms expose a single system-wide frequency instead.
+        """
+        value = maximum = None
+        # Windows psutil exposes only one system-wide/nominal reading, not
+        # per-core clocks. The Windows sensor provider supplies real core
+        # readings when available; absence must not look like a measured max.
+        if sys.platform == 'win32':
+            return {'cpu_freq_mhz': None, 'cpu_freq_max_mhz': None}
+        if PSUTIL_AVAILABLE:
+            try:
+                readings = psutil.cpu_freq(percpu=True) or []
+                valid = [float(item.current) for item in readings
+                         if item.current is not None
+                         and math.isfinite(float(item.current)) and float(item.current) > 0]
+                if valid:
+                    value = sum(valid) / len(valid)
+                    maximum = max(valid)
+            except Exception:
+                logging.debug("CPU frequency is unavailable", exc_info=True)
+        return {"cpu_freq_mhz": value, "cpu_freq_max_mhz": maximum}
+
     def collect_ram_data(self) -> Dict[str, float]:
         """Sammelt RAM-Auslastungsdaten."""
         if not PSUTIL_AVAILABLE:
@@ -109,12 +153,14 @@ class SystemDataCollector:
             logging.error(f"Allgemeiner Fehler bei Festplatten-Datensammlung: {e}")
             return {'disk_percent': -1.0}
     
-    def collect_all(self) -> Dict[str, float]:
+    def collect_all(self) -> Dict[str, float | None]:
         """Sammelt alle verfügbaren Systemdaten."""
         data = {}
         data.update(self.collect_cpu_data())
+        data.update(self.collect_cpu_frequency_data())
         data.update(self.collect_ram_data())
         data.update(self.collect_disk_data())
+        data.update(self.cpu_diagnostics.collect())
         return data
     
     def _get_zero_ram_data(self) -> Dict[str, float]:

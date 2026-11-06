@@ -1,5 +1,6 @@
 # core/hardware_manager.py
 import logging
+import re
 import os
 import sys
 import traceback
@@ -211,6 +212,7 @@ class WindowsLhmProvider(HardwareProvider):
             self._report_status("Hardware-Controller wird gestartet...")
             self.computer = Computer()
             self.computer.IsCpuEnabled = True
+            self.computer.IsMemoryEnabled = True
             self.computer.IsGpuEnabled = True
             self.computer.IsStorageEnabled = True
             self.computer.IsMotherboardEnabled = True
@@ -740,6 +742,8 @@ class WindowsLhmProvider(HardwareProvider):
         value = hw_type.lower()
         if "gpu" in value or any(name in value for name in ("nvidia", "radeon", "geforce", "quadro")):
             return DeviceKind.GPU
+        if value in {'memory', 'ram'}:
+            return DeviceKind.MEMORY
         if "cpu" in value or "processor" in value:
             return DeviceKind.CPU
         if any(name in value for name in ("storage", "hdd", "ssd", "nvme", "disk")):
@@ -796,7 +800,24 @@ class WindowsLhmProvider(HardwareProvider):
             SensorKind.ENERGY: "J",
         }.get(kind, "")
 
-    def _role_for_sensor(self, sensor: Any) -> MetricRole | None:
+    def _role_for_sensor(self, sensor: Any, device_kind: DeviceKind | None = None) -> MetricRole | None:
+        if self._sensor_kind(str(sensor.SensorType)) == SensorKind.TEMPERATURE:
+            if device_kind == DeviceKind.MEMORY:
+                return MetricRole.RAM_TEMP
+            if device_kind in (DeviceKind.MOTHERBOARD, DeviceKind.CONTROLLER):
+                label = str(sensor.Name).lower().replace('_', ' ').replace('-', ' ')
+                if re.search(r'\b(dimm\w*|dram)\b', label):
+                    return MetricRole.RAM_TEMP
+        label = str(getattr(sensor, 'Name', '')).lower()
+        if device_kind == DeviceKind.CPU and self._sensor_kind(str(sensor.SensorType)) == SensorKind.CLOCK:
+            if re.fullmatch(r'(?:cpu\s+)?core\s*#?\s*\d+', label.strip()):
+                return MetricRole.CPU_CORE_CLOCK
+        if device_kind == DeviceKind.CPU and self._sensor_kind(str(sensor.SensorType)) == SensorKind.POWER:
+            if 'package' in label or label.strip() == 'ppt':
+                return MetricRole.CPU_PACKAGE_POWER
+        if device_kind == DeviceKind.GPU and self._sensor_kind(str(sensor.SensorType)) == SensorKind.LOAD:
+            if label.strip() in {'gpu core', 'gpu load', 'gpu total'}:
+                return MetricRole.GPU_LOAD
         if sensor is self.cpu_sensor:
             return MetricRole.CPU_PACKAGE_TEMP
 
@@ -855,7 +876,7 @@ class WindowsLhmProvider(HardwareProvider):
                     name=str(sensor.Name),
                     kind=sensor_kind,
                     unit=self._unit_for_kind(sensor_kind),
-                    role=self._role_for_sensor(sensor),
+                    role=self._role_for_sensor(sensor, device.kind),
                     metadata={"sensor_type": str(sensor.SensorType)},
                 )
                 sensors.append(sensor_info)

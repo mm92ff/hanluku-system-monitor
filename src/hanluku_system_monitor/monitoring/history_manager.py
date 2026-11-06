@@ -1,6 +1,7 @@
 # monitoring/history_manager.py
 import gc
 import logging
+import math
 import sqlite3
 import threading
 import time
@@ -11,6 +12,8 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from hanluku_system_monitor.config.constants import SettingsKey
+from hanluku_system_monitor.hardware.fans import fan_metric_key
+from hanluku_system_monitor.monitoring.metric_units import UNITS, LABEL_KEYS, PEAK_METRICS
 
 if TYPE_CHECKING:
     from hanluku_system_monitor.core.app_context import AppContext
@@ -19,6 +22,13 @@ if TYPE_CHECKING:
 
 GRAPHABLE_METRICS_MAP = {
     "cpu": "cpu_percent",
+    "cpu_freq": "cpu_freq_mhz",
+    "cpu_freq_max": "cpu_freq_max_mhz",
+    "cpu_load_max": "cpu_load_max_percent",
+    "cpu_power": "cpu_power_w",
+    "cpu_throttle": "cpu_throttle_event",
+    "ram_temp": "ram_temp",
+    "gpu_load": "gpu_load_percent",
     "cpu_temp": "cpu_temp",
     "ram": "ram_percent",
     "disk": "disk_percent",
@@ -66,6 +76,14 @@ class HistoryManager(QObject):
         self._prune_idle_event = threading.Event()
         self._prune_idle_event.set()
         self._is_shutting_down = False
+
+        self._push_mode = hasattr(context, 'set_latest_monitor_data')
+        self._pending_values = {}
+        self._pending_peaks = {}
+        self._has_observation = False
+        self._gap_open = set()
+        self._last_polled_payload = None
+        self._known_metrics = set()
 
         self._load_settings()
         self._setup_database()
@@ -127,6 +145,10 @@ class HistoryManager(QObject):
                 "CREATE INDEX IF NOT EXISTS idx_metric_key_timestamp "
                 "ON history (metric_key, timestamp);"
             )
+            cursor.execute('CREATE TABLE IF NOT EXISTS history_metrics (metric_key TEXT PRIMARY KEY, name TEXT, unit TEXT)')
+            cursor.execute("INSERT OR IGNORE INTO history_metrics SELECT DISTINCT metric_key, metric_key, '' FROM history")
+            self._known_metrics = {row[0] for row in cursor.execute('SELECT metric_key FROM history_metrics')}
+            self._gap_open.clear()
             self.conn.commit()
             self.pending_database_recovery = False
             logging.info(f"Monitoring DB connected: '{self.db_path}'.")
@@ -165,10 +187,16 @@ class HistoryManager(QObject):
         if not self.conn or self.timer.isActive():
             return
         self.monitoring_enabled = True
+        self._pending_values.clear()
+        self._pending_peaks.clear()
+        self._has_observation = False
+        self._last_polled_payload = None
         self.timer.start(self.interval_sec * 1000)
         logging.info(f"Monitoring history started (interval: {self.interval_sec}s).")
 
     def stop_monitoring(self):
+        if self.monitoring_enabled and self._has_observation:
+            self._collect_data_point()
         self.monitoring_enabled = False
         self.timer.stop()
         logging.info("Monitoring history stopped.")
@@ -199,7 +227,9 @@ class HistoryManager(QObject):
         if not metric_key or value is None:
             return
         try:
-            records.append((timestamp, metric_key, float(value)))
+            numeric = float(value)
+            if math.isfinite(numeric):
+                records.append((timestamp, metric_key, numeric))
         except (TypeError, ValueError):
             logging.debug(
                 "Skipping invalid monitoring history value for %s: %r",
@@ -207,65 +237,120 @@ class HistoryManager(QObject):
                 value,
             )
 
+    @staticmethod
+    def _numeric(value):
+        try:
+            value = float(value)
+            return value if math.isfinite(value) else None
+        except (TypeError, ValueError):
+            return None
+
+    def _flatten_snapshot(self, data):
+        values = {key: self._numeric(data.get(raw)) for key, raw in GRAPHABLE_METRICS_MAP.items()}
+        for item in data.get('storage_temps', []):
+            if isinstance(item, dict) and item.get('key'):
+                values[f"storage_temp_{item['key']}"] = self._numeric(item.get('temp'))
+        for sensor_id, value in data.get('fan_rpms', {}).items():
+            values[fan_metric_key(sensor_id)] = self._numeric(value)
+        configs = self.settings_manager.get_setting(SettingsKey.CUSTOM_SENSORS.value, {})
+        for sensor_id, config in configs.items():
+            if isinstance(config, dict) and config.get('enabled', True) and config.get('compatible', True):
+                identifier = config.get('identifier')
+                if identifier:
+                    values[f'custom_{sensor_id}'] = self._numeric(data.get('custom_sensors', {}).get(identifier))
+        return values
+
+    def observe_snapshot(self, data):
+        """Called once for each new worker snapshot, in the GUI thread."""
+        if not self.monitoring_enabled:
+            return
+        self._pending_values = self._flatten_snapshot(data)
+        for key in PEAK_METRICS:
+            value = self._pending_values.get(key)
+            if value is not None:
+                self._pending_peaks[key] = max(value, self._pending_peaks.get(key, value))
+        self._has_observation = True
+
+    def _describe_metric(self, key):
+        translator = getattr(self.context, 'translator', None)
+        label_key = LABEL_KEYS.get(key)
+        name = translator.translate(label_key) if translator and label_key else key
+        unit = UNITS.get(key, '')
+        if key.startswith('fan_'):
+            unit = 'RPM'
+            configs = self.settings_manager.get_setting(SettingsKey.FAN_WIDGETS.value, {})
+            for sensor_id, config in configs.items():
+                if fan_metric_key(sensor_id) == key and isinstance(config, dict):
+                    name = str(config.get('name') or config.get('source') or key)
+                    break
+        elif key.startswith('storage_temp_'):
+            unit = '°C'
+            hardware = getattr(self.context, 'hardware_manager', None)
+            names = getattr(hardware, 'storage_display_names', {})
+            name = names.get(key.removeprefix('storage_temp_'), key)
+        elif key.startswith('custom_'):
+            config = self.settings_manager.get_setting(SettingsKey.CUSTOM_SENSORS.value, {}).get(key.removeprefix('custom_'), {})
+            name, unit = config.get('display_name', key), config.get('unit', '')
+        return name, unit
+
+    def get_metric_catalog(self):
+        if not self.conn:
+            return {}
+        try:
+            return {key: {'name': name, 'unit': unit} for key, name, unit in self.conn.execute('SELECT metric_key, name, unit FROM history_metrics')}
+        except sqlite3.Error:
+            logging.exception('Failed to read history metadata')
+            return {}
+
     @Slot()
     def _collect_data_point(self):
         if not self.conn:
             return
-
-        last_data = self.context.get_latest_monitor_data()
-        if not last_data:
-            return
-
+        # Compatibility for callers without a snapshot delivery hook. Keep the
+        # object alive to recognize a repeated cached payload by identity.
+        if not self._push_mode:
+            payload = self.context.get_latest_monitor_data()
+            if payload and payload is not self._last_polled_payload:
+                self._last_polled_payload = payload
+                self.observe_snapshot(payload) if self.monitoring_enabled else self._observe_for_legacy_caller(payload)
         timestamp = time.time()
-        records: List[Tuple[float, str, float]] = []
-
-        for metric_key, raw_key in GRAPHABLE_METRICS_MAP.items():
-            self._append_numeric_record(records, timestamp, metric_key, last_data.get(raw_key))
-
-        for item in last_data.get("storage_temps", []):
-            if not isinstance(item, dict):
-                continue
-            storage_key = item.get("key")
-            self._append_numeric_record(
-                records,
-                timestamp,
-                f"storage_temp_{storage_key}" if storage_key else None,
-                item.get("temp"),
-            )
-
-        custom_sensor_configs = self.settings_manager.get_setting(
-            SettingsKey.CUSTOM_SENSORS.value, {}
-        )
-        id_to_key_map: Dict[str, str] = {}
-        for sensor_id, config in custom_sensor_configs.items():
-            if not isinstance(config, dict) or not config.get("enabled", True):
-                continue
-            identifier = config.get("identifier")
-            if identifier:
-                id_to_key_map[identifier] = f"custom_{sensor_id}"
-
-        for identifier, value in last_data.get("custom_sensors", {}).items():
-            self._append_numeric_record(
-                records,
-                timestamp,
-                id_to_key_map.get(identifier),
-                value,
-            )
-
+        values = dict(self._pending_values) if self._has_observation else {}
+        values.update(self._pending_peaks)
+        keys = self._known_metrics | {key for key, value in values.items() if value is not None}
+        records = []
+        descriptions = []
+        for key in sorted(keys):
+            value = values.get(key)
+            if value is None:
+                if key not in self._gap_open:
+                    records.append((timestamp, key, None))
+            else:
+                records.append((timestamp, key, value))
+                name, unit = self._describe_metric(key)
+                descriptions.append((key, name, unit))
         if not records:
             return
-
         try:
-            cursor = self.conn.cursor()
-            cursor.executemany(
-                "INSERT OR IGNORE INTO history (timestamp, metric_key, value) "
-                "VALUES (?, ?, ?)",
-                records,
-            )
-            self.conn.commit()
+            with self.conn:
+                self.conn.executemany('INSERT OR IGNORE INTO history (timestamp, metric_key, value) VALUES (?, ?, ?)', records)
+                self.conn.executemany('INSERT OR REPLACE INTO history_metrics (metric_key, name, unit) VALUES (?, ?, ?)', descriptions)
+            self._known_metrics = keys
+            for _, key, value in records:
+                if value is None:
+                    self._gap_open.add(key)
+                else:
+                    self._gap_open.discard(key)
+            self._pending_values.clear()
+            self._pending_peaks.clear()
+            self._has_observation = False
             self._request_prune(now=timestamp)
-        except sqlite3.Error as e:
-            logging.error(f"Failed to write monitoring history data: {e}")
+        except sqlite3.Error as exc:
+            logging.error('Failed to write monitoring history data: %s', exc)
+
+    def _observe_for_legacy_caller(self, payload):
+        # Direct/manual collection remains available even with its timer off.
+        self._pending_values = self._flatten_snapshot(payload)
+        self._has_observation = True
 
     def _request_prune(self, now: Optional[float] = None, force: bool = False):
         if not self.conn:

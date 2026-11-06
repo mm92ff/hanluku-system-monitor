@@ -102,8 +102,8 @@ class UIManagerCustomSensorRegressionTests(unittest.TestCase):
 
         UIManager.update_dynamic_metric_order(manager)
 
-        self.assertEqual(settings[SettingsKey.METRIC_ORDER.value], ["cpu", "custom_live", "disk"])
-        self.assertEqual(events, [(SettingsKey.METRIC_ORDER.value, ["cpu", "custom_live", "disk"])])
+        self.assertEqual(settings[SettingsKey.METRIC_ORDER.value], ["cpu", "cpu_freq", "cpu_freq_max", "cpu_load_max", "cpu_power", "cpu_throttle", "custom_live", "disk"])
+        self.assertEqual(events, [(SettingsKey.METRIC_ORDER.value, ["cpu", "cpu_freq", "cpu_freq_max", "cpu_load_max", "cpu_power", "cpu_throttle", "custom_live", "disk"])])
 
 
 class SensorMappingRegressionTests(unittest.TestCase):

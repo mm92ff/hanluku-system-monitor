@@ -49,6 +49,9 @@ def read_text(path: Path, default: str = "") -> str:
 
 
 def infer_device_kind(name: str, device_path: str) -> DeviceKind:
+    # JEDEC memory-module temperature sensors, including DDR5 SPD hubs.
+    if name.lower() in {'jc42', 'spd5118'}:
+        return DeviceKind.MEMORY
     value = f"{name} {device_path}".lower()
     if any(token in value for token in ("amdgpu", "nouveau", "i915", "xe-gpu")):
         return DeviceKind.GPU
@@ -69,9 +72,18 @@ def infer_role(
     index: int,
 ) -> MetricRole | None:
     normalized = label.lower().replace("_", " ").replace("-", " ")
+    if sensor_kind == SensorKind.TEMPERATURE:
+        if device_kind == DeviceKind.MEMORY:
+            return MetricRole.RAM_TEMP
+        if device_kind in (DeviceKind.MOTHERBOARD, DeviceKind.CONTROLLER):
+            if re.search(r'\b(dimm\w*|dram)\b', normalized):
+                return MetricRole.RAM_TEMP
     if device_kind == DeviceKind.STORAGE and sensor_kind == SensorKind.TEMPERATURE:
         return MetricRole.STORAGE_TEMP
 
+    if device_kind == DeviceKind.CPU and sensor_kind == SensorKind.POWER:
+        if 'package' in normalized or normalized.strip() == 'ppt':
+            return MetricRole.CPU_PACKAGE_POWER
     if device_kind == DeviceKind.CPU and sensor_kind == SensorKind.TEMPERATURE:
         if any(token in normalized for token in ("package", "physical id", "tctl", "tdie", "cpu")):
             return MetricRole.CPU_PACKAGE_TEMP

@@ -352,3 +352,21 @@ def test_windows_lhm_reference_snapshot_is_normalized_without_native_objects_lea
         "cpu_package_temp": ("°C", 54.0),
         "gpu_core_temp": ("°C", 63.0),
     }
+
+
+def test_windows_core_clock_roles_and_selected_cpu_aggregation():
+    from hanluku_system_monitor.hardware.models import DeviceInfo, DeviceKind, HardwareCatalog, MetricRole, SensorInfo, SensorKind, SensorSnapshot
+    native = WindowsLhmProvider()
+    native.cpu_sensor = None
+    native.gpu_sensors = {}
+    native.storage_sensors = {}
+    assert native._role_for_sensor(SimpleNamespace(SensorType='Clock', Name='CPU Core #1'), DeviceKind.CPU) == MetricRole.CPU_CORE_CLOCK
+    assert native._role_for_sensor(SimpleNamespace(SensorType='Clock', Name='Bus Speed'), DeviceKind.CPU) is None
+    assert native._role_for_sensor(SimpleNamespace(SensorType='Clock', Name='GPU Core #1'), DeviceKind.GPU) is None
+    devices = [DeviceInfo(f'cpu{i}', 'test', str(i), f'CPU {i}', DeviceKind.CPU) for i in (1, 2)]
+    sensors = [SensorInfo(f'core{i}', 'test', str(i), 'cpu1' if i < 3 else 'cpu2', f'CPU Core #{i}', SensorKind.CLOCK, 'MHz', MetricRole.CPU_CORE_CLOCK) for i in (1, 2, 3)]
+    catalog = HardwareCatalog.from_iterables(devices, sensors)
+    service = HardwareService(provider=SimpleNamespace(provider_name='test', start=lambda: catalog))
+    data = service.format_monitor_data(SensorSnapshot(values={'core1': 2200, 'core2': 4800, 'core3': 5900}))
+    assert data['cpu_freq_mhz'] == 3500
+    assert data['cpu_freq_max_mhz'] == 4800

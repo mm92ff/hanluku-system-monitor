@@ -197,3 +197,9 @@ def test_undo_ignores_sensor_removed_since_hiding(visibility_app):
     assert not handler.can_undo_widget_hide()
     handler.undo_last_widget_hide()
     assert "custom_fan" not in main.detachable_manager.active_widgets
+
+
+def test_detachable_manager_lifetime_is_owned_by_main_window(visibility_app):
+    main = visibility_app
+    assert main.detachable_manager.parent() is main
+    assert main.detachable_manager.save_timer.parent() is main.detachable_manager

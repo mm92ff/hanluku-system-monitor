@@ -138,6 +138,7 @@ def main() -> int:
         _splash("Anwendung wird initialisiert...")
         config_dir = get_config_dir()
         setup_failsafe_logging(config_dir)
+        logging.info("Starting %s %s", AppInfo.DISPLAY_NAME, AppInfo.VERSION)
         _set_windows_app_user_model_id()
         if sys.platform.startswith("linux"):
             session_info = detect_desktop_session()

@@ -30,7 +30,7 @@ class DetachableManager(QObject):
     RESERVED_LAYOUT_NAMES = {"_last_session"}
 
     def __init__(self, main_window: SystemMonitor, monitor_manager: Optional[MonitorManager] = None):
-        super().__init__()
+        super().__init__(main_window)
         self.main_win = main_window
         self.ui_manager = main_window.ui_manager
         self.monitor_manager = monitor_manager

@@ -1,0 +1,9 @@
+{
+  "vm": "Windows-11-24H2-clone",
+  "connection": "qemu:///system",
+  "host_share": "/home/jemi/Desktop/Testing/HVM",
+  "guest_share": "\\\\192.168.122.1\\Testing\\HVM",
+  "guest_workspace": "C:\\Users\\Administrator\\hvt",
+  "guest_python": "C:\\Users\\Administrator\\hvm1106\\python311\\python.exe",
+  "wheelhouse": "\\\\192.168.122.1\\Testing\\Hanluku-VM-20261106\\wheels"
+}

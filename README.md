@@ -49,6 +49,12 @@ scripts/build-linux.sh
 scripts/build-deb.sh
 ```
 
+Build an AppImage from the current source (requires `appimagetool`):
+
+```bash
+.venv/bin/python scripts/build-appimage.py --desktop-copy
+```
+
 Outputs are written to `dist/`. The Linux bundle uses `~/.config/Hanluku-system-monitor` by default and honors `XDG_CONFIG_HOME`.
 
 Linux sensor notes:
@@ -80,6 +86,11 @@ For tests and EXE builds, install the development dependencies once:
 ```
 
 The Windows PyInstaller definition is `packaging/windows.spec`; the existing `__bat_scripts/build_exe.bat` launcher uses it.
+
+For Linux-hosted Windows VM tests, read [the project VM runbook](docs/windows-vm-testing.md).
+The reusable helpers in `scripts/windows-vm/` prepare isolated runs, validate guest
+results and keep EXE builds/Desktop copies explicit. Historical reports are evidence
+for individual runs, not a replacement for the runbook.
 
 ## Autostart (Linux and Windows)
 
@@ -114,6 +125,17 @@ With the layout function, you can save and load the arrangement, size, and setti
   - Reset Positions Only: Resets all widgets to the default stack without changing your color, font, or other settings.
   - Reset Everything: Completely resets the application to its factory state. All settings and layouts will be deleted.
 
+RAM temperature:
+**Show widgets -> RAM -> RAM Temp** enables an optional temperature widget when a memory-module sensor is detected. With several modules, it displays the highest valid current reading. Missing readings show "Not available". Linux JC42/SPD5118 sensors and explicitly identified DIMM/DRAM temperature channels are supported; generic motherboard temperatures and GPU VRAM are not treated as system RAM. Color, visibility and geometry use the normal settings and layouts.
+
+Fan widgets:
+Open **Show widgets -> Fans** to enable individual CPU, GPU and chassis fan widgets with real RPM readings. **Assign and name fans** lets you identify unlabelled motherboard channels and set each widget's name and color. New fans start hidden. Zero RPM is a valid stopped reading; missing readings show "Not available". Fan identities, assignments, colors and visibility are saved with layouts, so a disconnected sensor retains its mapping. NVIDIA RPM support depends on the driver/API; a percentage is never converted to RPM. AMD hwmon and Windows fan sensors are included when available. No fan-control values are changed.
+
+CPU frequency:
+Windows requires readable per-core clock sensors for CPU avg. and CPU Max. Its psutil interface exposes a single system-wide/nominal clock, which is not used as a per-core measurement. Missing core sensors show "Not available".
+Alongside **CPU avg.**, the CPU submenu includes **CPU Max** (highest current reported logical-CPU clock in GHz) and **CPU Load Max** (highest logical-CPU utilization over the sampling interval). Both are optional and initially hidden. Clock average and maximum come from the same sample; CPU Max is not an all-time peak or the CPU's advertised maximum. The first per-CPU load sample is used to establish a baseline, so CPU Load Max shows "Not available" until the next sample. Values may come from different logical CPUs; high frequency alone does not imply full load or identify a process.
+The tray menu **Show widgets -> CPU** includes **CPU avg.** as an optional widget (initially hidden). It shows the mean of valid OS-reported logical-CPU frequencies in GHz, or "Not available" when no valid reading exists. Platforms exposing one system-wide reading use that value. This is not an effective-clock measurement. Enable the checkbox to display it; its visibility, position, size and color use the normal widget settings and layouts.
+
 Showing and recovering widgets:
   - Open **Show widgets** in the tray menu. Standard widgets and custom sensors are grouped by category, each with a checkbox reflecting its current visibility.
   - **Show all widgets** restores individually hidden widgets as well as temporarily hidden widgets. Only available sensors are included.
@@ -135,6 +157,11 @@ The application can only display a selection of the most important sensors direc
   4. Right-click on the sensor and select 'Add as Custom Sensor'.
   5. Give it a descriptive name (e.g., 'Top Case Fan') and a unit (e.g., 'RPM') and save.
   6. The new sensor will now appear under 'Show widgets -> Custom Sensors'. Use 'Custom Sensors -> Manage' to edit sensor definitions.
+
+Monitoring additions:
+GPU Load is available as its own optional widget. CPU clocks (average/current maximum), maximum logical-CPU load, RAM temperature and individual fans are recorded alongside existing metrics. CPU Max, CPU Load Max and thermal-throttle events retain the highest observed value per recording interval; their statistics describe recorded interval maxima. Short events between hardware samples cannot be recovered. Missing or invalid samples create gaps, not zero values. The graph and CSV use the selected units and time range; CSV adds unit and aggregation columns. Fan names and units remain accessible from saved history after a sensor disappears. Existing history databases are extended with an additive metadata table.
+
+CPU Power and CPU Throttle are optional, initially hidden diagnostics. Readable package energy counters yield average watts between two samples; the first sample and counter resets establish a baseline. Denied permissions or missing sources show "Not available". A native CPU package-power sensor takes precedence when supplied by the hardware provider. Thermal-throttle status reports an increase of readable thermal-throttle event counters during the sampling interval, not a direct measure of currently lost performance. A value of 0 is shown only after a valid comparison; absent sources remain unknown. The app does not change sensor permissions or fan/power controls.
 
 Monitoring & History:
 The application can record sensor data over a longer period to analyze trends.

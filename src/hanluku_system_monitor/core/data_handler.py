@@ -1,8 +1,10 @@
 from __future__ import annotations
 import logging
+import math
 from typing import TYPE_CHECKING, Dict, Any, Optional, Callable
 
 from PySide6.QtCore import QObject, Signal, Slot
+from hanluku_system_monitor.hardware.fans import fan_widgets, valid_rpm
 from hanluku_system_monitor.config.constants import SettingsKey, TemperatureUnit, DisplayMode, ValueFormat
 
 if TYPE_CHECKING:
@@ -29,7 +31,7 @@ class DataHandler(QObject):
     @Slot(str, object)
     def on_setting_changed(self, key: str, value: Any):
         """Aktualisiert den internen Cache, wenn sich relevante Einstellungen aendern."""
-        if key == SettingsKey.CUSTOM_SENSORS.value:
+        if key in (SettingsKey.CUSTOM_SENSORS.value, SettingsKey.FAN_WIDGETS.value):
             logging.debug("DataHandler hat eine Aenderung an den Custom Sensors erkannt und aktualisiert den Cache.")
             self.refresh_custom_sensors()
 
@@ -37,7 +39,14 @@ class DataHandler(QObject):
         """Definiert eine zentrale Konfiguration fuer alle Metriken."""
         self.METRIC_CONFIG = {
             "cpu": {"data_key": "cpu_percent", "percent_key": "cpu_percent", "format": "{value:.1f}%", "color_key": SettingsKey.CPU_COLOR, "threshold_key": SettingsKey.CPU_THRESHOLD},
+            "cpu_freq": {"value_func": self._cpu_frequency_ghz, "format": "{value:.2f} GHz", "color_key": SettingsKey.CPU_FREQ_COLOR, "na_key": "cpu_frequency_unavailable"},
+            "cpu_freq_max": {"value_func": lambda d: self._cpu_frequency_ghz(d, "cpu_freq_max_mhz"), "format": "{value:.2f} GHz", "color_key": SettingsKey.CPU_FREQ_MAX_COLOR, "na_key": "cpu_frequency_unavailable"},
+            "cpu_load_max": {"value_func": self._cpu_max_load, "percent_key": "cpu_load_max_percent", "format": "{value:.1f}%", "color_key": SettingsKey.CPU_LOAD_MAX_COLOR, "na_key": "cpu_frequency_unavailable"},
+            "gpu_load": {"data_key": "gpu_load_percent", "percent_key": "gpu_load_percent", "format": "{value:.1f}%", "color_key": SettingsKey.GPU_LOAD_COLOR, "na_key": "diagnostic_unavailable"},
+            "cpu_power": {"data_key": "cpu_power_w", "format": "{value:.1f} W", "color_key": SettingsKey.CPU_POWER_COLOR, "na_key": "diagnostic_unavailable"},
+            "cpu_throttle": {"data_key": "cpu_throttle_event", "format_func": self._format_throttle, "color_key": SettingsKey.CPU_THROTTLE_COLOR, "na_key": "diagnostic_unavailable"},
             "cpu_temp": {"data_key": "cpu_temp", "format": "{value:.0f}{unit}", "unit_setting": SettingsKey.TEMPERATURE_UNIT, "color_key": SettingsKey.CPU_TEMP_COLOR, "threshold_key": SettingsKey.CPU_TEMP_THRESHOLD},
+            "ram_temp": {"data_key": "ram_temp", "format": "{value:.1f}{unit}", "unit_setting": SettingsKey.TEMPERATURE_UNIT, "color_key": SettingsKey.RAM_TEMP_COLOR, "na_key": "ram_temperature_unavailable"},
             "ram": {"format": "{used:.1f}/{total:.1f} GB", "percent_key": "ram_percent", "value_func": lambda d: {"used": d.get("ram_used_gb", 0), "total": d.get("ram_total_gb", 0)}, "color_key": SettingsKey.RAM_COLOR, "threshold_key": SettingsKey.RAM_THRESHOLD},
             "disk": {"data_key": "disk_percent", "percent_key": "disk_percent", "format": "{value:.1f}%", "na_value": -1.0, "color_key": SettingsKey.DISK_COLOR, "threshold_key": SettingsKey.DISK_THRESHOLD},
             "disk_io": {"format_func": self._format_disk_io, "alarm_func": self._is_disk_io_alarm, "color_key": SettingsKey.DISK_IO_COLOR},
@@ -51,6 +60,38 @@ class DataHandler(QObject):
             "gpu_power": {"data_key": "gpu_power", "format": "{value:.1f} W", "color_key": SettingsKey.GPU_POWER_COLOR, "threshold_key": SettingsKey.GPU_POWER_THRESHOLD},
         }
         self._add_storage_configs()
+        self._add_fan_configs()
+
+    def _format_throttle(self, value):
+        key = 'throttle_detected' if value == 1 else 'throttle_clear'
+        return self.translator.translate(key), None
+
+    def _add_fan_configs(self):
+        for fan in fan_widgets(self.context.hardware_manager, self.settings_manager):
+            self.METRIC_CONFIG[fan.key] = {
+                'value_func': lambda data, sensor_id=fan.sensor_id: valid_rpm(data.get('fan_rpms', {}).get(sensor_id)),
+                'format': '{value:.0f} RPM', 'na_key': 'fan_unavailable',
+                'fan_color': fan.color,
+            }
+
+    @staticmethod
+    def _cpu_frequency_ghz(data, data_key="cpu_freq_mhz"):
+        value = data.get(data_key)
+        if value is None:
+            return None
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return None
+        return value / 1000 if math.isfinite(value) and value > 0 else None
+
+    @staticmethod
+    def _cpu_max_load(data):
+        try:
+            value = float(data['cpu_load_max_percent'])
+            return value if math.isfinite(value) and 0 <= value <= 100 else None
+        except (KeyError, TypeError, ValueError):
+            return None
 
     def _load_custom_sensors(self):
         """Laedt Custom Sensors aus den Einstellungen und fuegt sie zur METRIC_CONFIG hinzu."""
@@ -105,10 +146,11 @@ class DataHandler(QObject):
 
     def refresh_custom_sensors(self):
         """Laedt Custom Sensors neu und aktualisiert die METRIC_CONFIG."""
-        keys_to_remove = [key for key in self.METRIC_CONFIG.keys() if key.startswith("custom_")]
+        keys_to_remove = [key for key in self.METRIC_CONFIG.keys() if key.startswith(("custom_", "fan_"))]
         for key in keys_to_remove:
             del self.METRIC_CONFIG[key]
 
+        self._add_fan_configs()
         self.custom_sensors.clear()
         self._load_custom_sensors()
 
@@ -191,7 +233,9 @@ class DataHandler(QObject):
         if is_visible:
             is_alarm = config.get("alarm_func", self._is_alarm)(config, data, raw_value)
 
-        if config.get("custom_sensor"):
+        if 'fan_color' in config:
+            normal_color, alarm_color = config['fan_color'], config['fan_color']
+        elif config.get("custom_sensor"):
             normal_color = self.custom_sensors.get(key, {}).get("color", "#FFFFFF")
             alarm_color = "#FF4500"
         else:
@@ -204,7 +248,7 @@ class DataHandler(QObject):
                 alarm_color = self.settings_manager.get_setting(alarm_key)
 
         if display_value is None:
-            value_text, percent_value = self.translator.translate("na"), None
+            value_text, percent_value = self.translator.translate(config.get("na_key", "na")), None
         else:
             value_text = self._format_value(config, display_value, key)
             percent_value = data.get(config.get("percent_key"))

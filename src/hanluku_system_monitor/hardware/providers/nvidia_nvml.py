@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from ctypes import byref
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -63,7 +64,7 @@ class NvidiaNvmlProvider(HardwareProvider):
         name: str,
         kind: SensorKind,
         unit: str,
-        role: MetricRole,
+        role: MetricRole | None,
         reader: Callable[[], float],
     ) -> None:
         sensor_id = f"{device.id}:{suffix}"
@@ -82,6 +83,19 @@ class NvidiaNvmlProvider(HardwareProvider):
             role=role,
         ))
         self._readers[sensor_id] = reader
+
+    def _read_fan_rpm(self, handle, index: int) -> float:
+        nvml = self._load_module()
+        if index == 0:
+            return nvml.nvmlDeviceGetFanSpeedRPM(handle)
+        # The installed Python wrapper exposes only fan 0. Use its native ABI
+        # for further indices, with the same versioned structure/error check.
+        info = nvml.c_nvmlFanSpeedInfo_t()
+        info.version = nvml.nvmlFanSpeedInfo_v1
+        info.fan = index
+        function = nvml._nvmlGetFunctionPointer('nvmlDeviceGetFanSpeedRPM')
+        nvml._nvmlCheckReturn(function(handle, byref(info)))
+        return info.speed
 
     def _scan(self) -> HardwareCatalog:
         nvml = self._load_module()
@@ -182,6 +196,19 @@ class NvidiaNvmlProvider(HardwareProvider):
                 role=MetricRole.GPU_POWER,
                 reader=lambda h=handle: nvml.nvmlDeviceGetPowerUsage(h) / 1000,
             )
+
+            if hasattr(nvml, 'nvmlDeviceGetFanSpeedRPM'):
+                try:
+                    fan_count = nvml.nvmlDeviceGetNumFans(handle)
+                except Exception:
+                    fan_count = 1
+                for fan_index in range(fan_count):
+                    self._add_sensor(
+                        sensors, device=device, suffix=f'fan:{fan_index}',
+                        name=f'GPU Fan {fan_index + 1}', kind=SensorKind.FAN,
+                        unit='RPM', role=None,
+                        reader=lambda h=handle, i=fan_index: self._read_fan_rpm(h, i),
+                    )
 
         self._catalog = HardwareCatalog.from_iterables(devices, sensors)
         return self._catalog

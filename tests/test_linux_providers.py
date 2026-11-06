@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import sys
 from pathlib import Path
 import tracemalloc
 from types import SimpleNamespace
@@ -37,6 +38,7 @@ def _create_hwmon(root: Path, slot: str, device: Path) -> Path:
     return directory
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_hwmon_parses_units_roles_and_stable_ids(tmp_path):
     root = tmp_path / "hwmon"
     device = tmp_path / "devices" / "pci0000:00" / "cpu"
@@ -66,6 +68,7 @@ def test_hwmon_parses_units_roles_and_stable_ids(tmp_path):
     assert {sensor.id for sensor in refreshed.sensors} == old_ids
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_hwmon_storage_and_gpu_role_inference(tmp_path):
     root = tmp_path / "hwmon"
     nvme_device = tmp_path / "devices" / "pci" / "nvme0"
@@ -94,6 +97,7 @@ def test_hwmon_storage_and_gpu_role_inference(tmp_path):
     assert catalog.sensors_by_role(MetricRole.GPU_MEMORY_TEMP)
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_hwmon_read_failure_is_isolated(tmp_path):
     root = tmp_path / "hwmon"
     device = tmp_path / "devices" / "cpu"
@@ -109,6 +113,7 @@ def test_hwmon_read_failure_is_isolated(tmp_path):
     assert sensor.id in snapshot.errors
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_hwmon_refresh_tracks_hotplug_and_removed_sensor_files(tmp_path):
     root = tmp_path / "hwmon"
     first_device = tmp_path / "devices" / "cpu0"
@@ -140,6 +145,7 @@ def test_hwmon_refresh_tracks_hotplug_and_removed_sensor_files(tmp_path):
     assert len(provider.read().values) == 1
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_hwmon_empty_and_extreme_values_do_not_block_healthy_sensor(tmp_path):
     root = tmp_path / "hwmon"
     device = tmp_path / "devices" / "cpu"
@@ -159,6 +165,7 @@ def test_hwmon_empty_and_extreme_values_do_not_block_healthy_sensor(tmp_path):
     assert snapshot.values[fan.id] == 999999
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_hwmon_permission_denial_is_reported_without_blocking_healthy_sensor(
     tmp_path,
     monkeypatch,
@@ -331,6 +338,7 @@ def test_nvml_lost_device_isolated_per_read_and_refreshes_to_empty_catalog():
     assert provider.read().values == {}
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_amd_provider_reads_drm_and_hwmon_metrics(tmp_path):
     drm = tmp_path / "drm"
     card = drm / "card0"
@@ -365,6 +373,7 @@ def test_amd_provider_reads_drm_and_hwmon_metrics(tmp_path):
     assert snapshot.values[core_clock.id] == pytest.approx(1800.0)
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_amd_apu_partial_sysfs_uses_dpm_clock_files(tmp_path):
     drm = tmp_path / "drm"
     device = drm / "card0" / "device"
@@ -390,6 +399,7 @@ def test_amd_apu_partial_sysfs_uses_dpm_clock_files(tmp_path):
     assert snapshot.values[memory_clock.id] == pytest.approx(800.0)
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_amd_invalid_dpm_channel_is_omitted_and_runtime_loss_is_isolated(tmp_path):
     drm = tmp_path / "drm"
     device = drm / "card0" / "device"
@@ -413,6 +423,7 @@ def test_amd_invalid_dpm_channel_is_omitted_and_runtime_loss_is_isolated(tmp_pat
     assert memory_clock.id in snapshot.errors
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_amd_refresh_tracks_multiple_cards_and_hot_unplug(tmp_path):
     drm = tmp_path / "drm"
     driver = tmp_path / "drivers" / "amdgpu"
@@ -586,6 +597,7 @@ def test_composite_ten_thousand_reads_remain_bounded():
     assert peak - before < 1024 * 1024
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux sysfs fixture requires Linux device paths and symlinks')
 def test_composite_merges_sources_and_routes_reads(tmp_path):
     root = tmp_path / "hwmon"
     device = tmp_path / "devices" / "cpu"

@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, QTimer
 
 from hanluku_system_monitor.config.constants import SettingsKey
 from hanluku_system_monitor.hardware.models import MetricRole
+from hanluku_system_monitor.hardware.fans import fan_widgets
 
 if TYPE_CHECKING:
     from hanluku_system_monitor.core.main_window import SystemMonitor
@@ -13,7 +14,9 @@ if TYPE_CHECKING:
 
 HARDWARE_METRIC_DEFINITIONS = (
     (MetricRole.CPU_PACKAGE_TEMP, "cpu_temp", "widget_metric_cpu_temp"),
+    (MetricRole.RAM_TEMP, "ram_temp", "widget_metric_ram_temp"),
     (MetricRole.GPU_CORE_TEMP, "gpu", "widget_metric_gpu_core_temp"),
+    (MetricRole.GPU_LOAD, "gpu_load", "widget_metric_gpu_load"),
     (MetricRole.GPU_HOTSPOT_TEMP, "gpu_hotspot", "widget_metric_gpu_hotspot"),
     (MetricRole.GPU_MEMORY_TEMP, "gpu_memory_temp", "widget_metric_gpu_memory_temp"),
     (MetricRole.GPU_VRAM_USED, "gpu_vram", "widget_metric_vram"),
@@ -45,6 +48,12 @@ class UIManager:
         """
         metric_order = self.settings_manager.get_setting(SettingsKey.METRIC_ORDER.value, [])
         order_changed = False
+        # Add new CPU widgets to older orders without moving existing entries.
+        for key, anchor in (('cpu_freq', 'cpu'), ('cpu_freq_max', 'cpu_freq'), ('cpu_load_max', 'cpu_freq_max'), ('cpu_power', 'cpu_load_max'), ('cpu_throttle', 'cpu_power')):
+            if key not in metric_order:
+                index = metric_order.index(anchor) + 1 if anchor in metric_order else len(metric_order)
+                metric_order.insert(index, key)
+                order_changed = True
 
         capabilities = self.main_win.hw_manager.capabilities
         supported_hardware_keys = {
@@ -125,6 +134,26 @@ class UIManager:
                     self.settings_manager.set_setting(show_key, True)
                     logging.debug(f"Custom Sensor-Widget '{key}' auf sichtbar gesetzt")
 
+        fans = fan_widgets(self.main_win.hw_manager, self.settings_manager)
+        mappings = self.settings_manager.get_setting(SettingsKey.FAN_WIDGETS.value, {}) or {}
+        mappings = dict(mappings)
+        mappings_changed = False
+        for fan in fans:
+            if fan.sensor_id not in mappings:
+                mappings[fan.sensor_id] = {
+                    'name': fan.name, 'source': fan.source, 'group': fan.group, 'color': fan.color,
+                }
+                mappings_changed = True
+        if mappings_changed:
+            self.settings_manager.set_setting(SettingsKey.FAN_WIDGETS.value, mappings)
+
+        for fan in fans:
+            if fan.key not in metric_order:
+                metric_order.append(fan.key)
+                order_changed = True
+            if self.settings_manager.get_setting(f'show_{fan.key}', None) is None:
+                self.settings_manager.set_setting(f'show_{fan.key}', False)
+
         if order_changed:
             self.settings_manager.set_setting(SettingsKey.METRIC_ORDER.value, metric_order)
 
@@ -132,6 +161,11 @@ class UIManager:
         """Liefert die sprachabhaengigen Standard-Widgets."""
         metrics = [
             ("cpu", "widget_metric_cpu"),
+            ("cpu_freq", "widget_metric_cpu_freq"),
+            ("cpu_freq_max", "widget_metric_cpu_freq_max"),
+            ("cpu_load_max", "widget_metric_cpu_load_max"),
+            ("cpu_power", "widget_metric_cpu_power"),
+            ("cpu_throttle", "widget_metric_cpu_throttle"),
             ("ram", "widget_metric_ram"),
             ("disk", "widget_metric_disk"),
             ("disk_io", "widget_metric_disk_io"),
@@ -169,6 +203,12 @@ class UIManager:
         for key, label_text in metrics_to_create:
             self.add_metric_row_definition(key, label_text)
 
+        for fan in fan_widgets(self.main_win.hw_manager, self.settings_manager):
+            self.add_metric_row_definition(fan.key, f'{fan.name}:')
+            self.metric_widgets[fan.key]['fan_group'] = fan.group
+            self.metric_widgets[fan.key]['fan_source'] = fan.source
+            self.metric_widgets[fan.key]['fan_name'] = fan.name
+
         self.apply_custom_labels()
 
     def add_metric_row_definition(self, key: str, default_label_text: str):
@@ -176,7 +216,7 @@ class UIManager:
         custom_labels = self.settings_manager.get_setting(SettingsKey.CUSTOM_LABELS.value, {})
         display_text = custom_labels.get(key, default_label_text)
 
-        has_bar = key in ["cpu", "ram", "disk", "gpu_vram"]
+        has_bar = key in ["cpu", "cpu_load_max", "gpu_load", "ram", "disk", "gpu_vram"]
 
         self.metric_widgets[key] = {
             "default_text": default_label_text,
@@ -238,6 +278,9 @@ class UIManager:
             self.main_win.detachable_manager.sync_widgets_with_definitions()
 
     def get_metric_color(self, metric_key: str, is_alarm: bool = False) -> str:
+        if metric_key.startswith('fan_'):
+            fans = fan_widgets(self.main_win.hw_manager, self.settings_manager)
+            return next((fan.color for fan in fans if fan.key == metric_key), '#00AAFF')
         """Gibt die aktuelle Farbe fuer eine Metrik zurueck."""
         if metric_key.startswith("custom_"):
             if hasattr(self.main_win.context, "data_handler"):

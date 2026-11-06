@@ -168,7 +168,9 @@ class SettingsManager(QObject):
     def get_visibility_settings(self) -> Dict[str, Any]:
         """Gibt alle sichtbarkeits-bezogenen Einstellungen zurück."""
         from hanluku_system_monitor.config.constants import VISIBILITY_SETTING_KEYS
-        return self.get_settings_by_keys(VISIBILITY_SETTING_KEYS)
+        values = self.get_settings_by_keys(VISIBILITY_SETTING_KEYS)
+        values.update({key: value for key, value in self.current_settings.items() if key.startswith('show_fan_')})
+        return values
 
     def get_hardware_settings(self) -> Dict[str, Any]:
         """Gibt alle hardware-auswahl-bezogenen Einstellungen zurück."""

@@ -381,6 +381,11 @@ class ColorManagementWindow(SafeWindow):
             "cpu": [
                 SettingsKey.CPU_COLOR.value,
                 SettingsKey.CPU_TEMP_COLOR.value,
+                SettingsKey.CPU_FREQ_COLOR.value,
+                SettingsKey.CPU_POWER_COLOR.value,
+                SettingsKey.CPU_THROTTLE_COLOR.value,
+                SettingsKey.CPU_FREQ_MAX_COLOR.value,
+                SettingsKey.CPU_LOAD_MAX_COLOR.value,
             ],
             "gpu": [
                 SettingsKey.GPU_CORE_TEMP_COLOR.value,
@@ -390,9 +395,11 @@ class ColorManagementWindow(SafeWindow):
                 SettingsKey.GPU_CORE_CLOCK_COLOR.value,
                 SettingsKey.GPU_MEMORY_CLOCK_COLOR.value,
                 SettingsKey.GPU_POWER_COLOR.value,
+                SettingsKey.GPU_LOAD_COLOR.value,
             ],
             "ram": [
                 SettingsKey.RAM_COLOR.value,
+                SettingsKey.RAM_TEMP_COLOR.value,
             ],
             "storage": [
                 SettingsKey.DISK_COLOR.value,
@@ -430,7 +437,14 @@ class ColorManagementWindow(SafeWindow):
             SettingsKey.BACKGROUND_COLOR: self.translator.translate("color_name_background"),
             SettingsKey.CPU_COLOR: self.translator.translate("color_name_cpu"),
             SettingsKey.CPU_TEMP_COLOR: self.translator.translate("color_name_cpu_temp"),
+            SettingsKey.CPU_FREQ_COLOR: self.translator.translate("widget_metric_cpu_freq"),
+            SettingsKey.CPU_THROTTLE_COLOR: self.translator.translate("widget_metric_cpu_throttle"),
+            SettingsKey.CPU_POWER_COLOR: self.translator.translate("widget_metric_cpu_power"),
+            SettingsKey.GPU_LOAD_COLOR: self.translator.translate("widget_metric_gpu_load"),
+            SettingsKey.CPU_FREQ_MAX_COLOR: self.translator.translate("widget_metric_cpu_freq_max"),
+            SettingsKey.CPU_LOAD_MAX_COLOR: self.translator.translate("widget_metric_cpu_load_max"),
             SettingsKey.RAM_COLOR: self.translator.translate("color_name_ram"),
+            SettingsKey.RAM_TEMP_COLOR: self.translator.translate("widget_metric_ram_temp"),
             SettingsKey.DISK_COLOR: self.translator.translate("color_name_disk"),
             SettingsKey.STORAGE_TEMP_COLOR: self.translator.translate("color_name_storage_temp"),
             SettingsKey.DISK_IO_COLOR: self.translator.translate("color_name_disk_io"),

@@ -136,6 +136,8 @@ class AppContext(QObject):
     def set_latest_monitor_data(self, data: dict):
         """Speichert den zuletzt empfangenen Snapshot aus dem Monitoring-Worker."""
         self._latest_monitor_data = data or {}
+        if history := getattr(self, 'history_manager', None):
+            history.observe_snapshot(self._latest_monitor_data)
 
     def get_latest_monitor_data(self) -> dict:
         """Gibt einen Snapshot der zuletzt empfangenen Monitoring-Daten zurück."""

@@ -265,12 +265,16 @@ class ActionHandler:
 
     # Layout-Management
     def prompt_and_save_layout(self):
-        text, ok = QInputDialog.getText(self.main_win, self.translator.translate("dlg_title_save_layout"), self.translator.translate("dlg_label_save_layout"))
-        if ok and text:
+        dialog = QInputDialog(self.main_win)
+        dialog.setWindowTitle(self.translator.translate("dlg_title_save_layout"))
+        dialog.setLabelText(self.translator.translate("dlg_label_save_layout"))
+        accepted = self._exec_layout_dialog(dialog) == QDialog.DialogCode.Accepted
+        text = dialog.textValue()
+        if accepted and text:
             self.main_win.detachable_manager._synchronize_group_layout()
             if not self.main_win.detachable_manager.save_layout_as(text):
-                QMessageBox.critical(
-                    self.main_win,
+                self._layout_message(
+                    QMessageBox.Icon.Critical,
                     self.translator.translate("shared_error_title"),
                     self.translator.translate("dlg_layout_save_failed_text"),
                 )
@@ -505,6 +509,21 @@ class ActionHandler:
         QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
 
     # Custom Sensor Management
+    def show_fan_settings(self):
+        from hanluku_system_monitor.ui.widgets.fan_settings_dialog import FanSettingsDialog
+
+        if getattr(self, '_active_layout_dialog', None) is not None:
+            self._active_layout_dialog.raise_()
+            self._active_layout_dialog.activateWindow()
+            return
+        dialog = FanSettingsDialog(self.main_win)
+        if self._exec_layout_dialog(dialog) == QDialog.DialogCode.Accepted:
+            self.main_win.ui_manager.refresh_metric_definitions()
+            if data := self.main_win.context.get_latest_monitor_data():
+                self.main_win.context.data_handler.process_new_data(data)
+            self.main_win.detachable_manager.layout_modified.emit()
+            QTimer.singleShot(0, self.main_win.tray_icon_manager.rebuild_menu)
+
     def show_custom_sensor_management(self):
         """Öffnet das Custom Sensor Management Fenster."""
         self._show_single_instance_window('custom_sensor_management_window', CustomSensorManagementWindow)

@@ -163,8 +163,10 @@ class ActionHandlerRegressionTests(unittest.TestCase):
         )
         handler.translator = SimpleNamespace(translate=lambda key, **kwargs: key)
 
-        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog.getText", return_value=(" Test ", True)), \
-             patch("hanluku_system_monitor.tray.action_handler.QMessageBox.critical") as mock_critical:
+        with patch("hanluku_system_monitor.tray.action_handler.QInputDialog") as mock_input, \
+             patch.object(handler, "_exec_layout_dialog", return_value=1), \
+             patch.object(handler, "_layout_message") as mock_critical:
+            mock_input.return_value.textValue.return_value = " Test "
             ActionHandler.prompt_and_save_layout(handler)
 
         self.assertEqual(events, ["sync"])

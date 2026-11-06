@@ -24,13 +24,19 @@ def test_built_exe_starts_without_immediate_crash(tmp_path):
     environment.update({
         "APPDATA": str(tmp_path),
         "HANLUKU_SMOKE_TEST_MS": "1500",
-        "QT_QPA_PLATFORM": "offscreen",
+        "QT_QPA_PLATFORM": environment.get("QT_QPA_PLATFORM", "windows"),
     })
     completed = subprocess.run(
         [str(exe_path)],
         cwd=str(exe_path.parent),
         env=environment,
-        timeout=15,
+        timeout=45,
         check=False,
     )
     assert completed.returncode == 0
+
+    logs = list(tmp_path.rglob("monitor.log"))
+    assert len(logs) == 1, "The EXE must create its own fresh startup log."
+    log = logs[0].read_text(encoding="utf-8")
+    assert "SystemMonitor ist bereit" in log
+    assert "CRITICAL" not in log

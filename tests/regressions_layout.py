@@ -306,7 +306,7 @@ class DisplayRegressionTests(unittest.TestCase):
 
         self.assertEqual(len(menu.submenus), 1)
         self.assertEqual(
-            [action.text for group in menu.submenus[0].submenus for action in group.actions],
+            [action.text for group in menu.submenus[0].submenus if group.title != "menu_fans" for action in group.actions],
             ["CPU", "Manual CPU"],
         )
 

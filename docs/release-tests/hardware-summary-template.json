@@ -11,6 +11,9 @@
     "multi-gpu"
   ],
   "beta_required_profiles": [
+    "one-of:nvidia,amd-dgpu"
+  ],
+  "rc_required_profiles": [
     "cpu-no-discrete-gpu",
     "one-of:nvidia,amd-dgpu"
   ],

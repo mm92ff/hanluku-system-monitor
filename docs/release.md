@@ -10,6 +10,7 @@ sein und die manuellen Freigabegates im Portierungsplan dokumentiert werden.
 
 ```bash
 python3 scripts/verify-release-version.py v1.2.0b1
+python3 scripts/verify-release-gates.py v1.2.0b1
 git tag -a v1.2.0b1 -m "Hanluku System Monitor 1.2.0 beta 1"
 git push origin v1.2.0b1
 ```
@@ -24,9 +25,9 @@ aktuellen Windows-Runner installiert; für byte-identische Builds wäre zusätzl
 ein vollständig eingefrorener Dependency-/Runner-Snapshot nötig.
 
 Alpha-/Dev-Versionen dürfen ohne externe Nachweise veröffentlicht werden.
-Beta-/RC-Tags benötigen den reduzierten Hardware-Nachweis aus dem Testplan: einen
-CPU-/No-dGPU-Rechner und mindestens einen NVIDIA- oder AMD-dGPU-Rechner. Ein
-finaler `vMAJOR.MINOR.PATCH`-Tag wird durch
+Für Beta-Tags genügt ein bestandener Linux-Hardwarelauf mit einer dedizierten
+NVIDIA- oder AMD-GPU. Für RC-Tags kommt ein bestandener Lauf auf einem Linux-Rechner
+ohne dedizierte GPU hinzu. Ein finaler `vMAJOR.MINOR.PATCH`-Tag wird durch
 `scripts/verify-release-gates.py` abgewiesen, solange die unter
 `docs/release-tests/README.md` beschriebenen Hardware-, Desktop-, Soak- und drei
 Release-Candidate-Nachweise fehlen.

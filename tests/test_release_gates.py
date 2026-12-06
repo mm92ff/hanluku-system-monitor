@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 
 ROOT = Path(__file__).parents[1]
 VERIFIER = ROOT / "scripts" / "verify-release-gates.py"
@@ -37,25 +39,38 @@ def test_early_prerelease_does_not_claim_or_require_release_evidence(tmp_path):
 def test_beta_rejects_missing_hardware_evidence(tmp_path):
     completed = _verify("v1.1.1b0", tmp_path)
     assert completed.returncode == 1
-    assert "Beta/RC" in completed.stdout
+    assert "Beta release evidence is incomplete" in completed.stdout
 
 
-def test_beta_accepts_gpu_and_no_discrete_gpu_evidence(tmp_path):
-    evidence = tmp_path / "1.1.1b0"
+@pytest.mark.parametrize(
+    ("version", "profiles", "missing_profile"),
+    [
+        ("1.2.0b1", ["nvidia"], None),
+        ("1.2.0b1", ["amd-dgpu"], None),
+        ("1.2.0b1", ["cpu-no-discrete-gpu"], "NVIDIA or AMD dGPU"),
+        ("1.2.0rc1", ["nvidia"], "CPU/no-discrete-GPU"),
+        ("1.2.0rc1", ["cpu-no-discrete-gpu", "nvidia"], None),
+    ],
+)
+def test_prerelease_requires_stage_specific_hardware_evidence(
+    tmp_path, version, profiles, missing_profile
+):
+    evidence = tmp_path / version
     evidence.mkdir()
     (evidence / "hardware-summary.json").write_text(json.dumps({
         "passed": True,
-        "version": "1.1.1b0",
-        "passed_profiles": ["cpu-no-discrete-gpu", "nvidia"],
+        "version": version,
+        "passed_profiles": profiles,
         "artifact_references": ["hardware-run-123"],
-        "profile_evidence": {
-            "cpu-no-discrete-gpu": "hardware-run-122",
-            "nvidia": "hardware-run-123",
-        },
+        "profile_evidence": {profile: f"hardware-run-{profile}" for profile in profiles},
     }), encoding="utf-8")
 
-    completed = _verify("v1.1.1b0", tmp_path)
-    assert completed.returncode == 0, completed.stdout
+    completed = _verify(f"v{version}", tmp_path)
+    if missing_profile is None:
+        assert completed.returncode == 0, completed.stdout
+    else:
+        assert completed.returncode == 1, completed.stdout
+        assert missing_profile in completed.stdout
 
 
 def test_stable_release_rejects_missing_evidence(tmp_path):

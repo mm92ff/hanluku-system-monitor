@@ -12,16 +12,20 @@ release-evidence/<version>/
 └── release-candidate-runs.md
 ```
 
-Alpha-/Dev-Tags dürfen ohne externe Nachweise gebaut werden. Beta-/RC-Tags
-benötigen mindestens einen bestandenen CPU-/No-dGPU-Lauf und einen bestandenen
-NVIDIA- oder AMD-dGPU-Lauf. Ein finaler `vMAJOR.MINOR.PATCH`-Tag wird durch
+Alpha-/Dev-Tags dürfen ohne externe Nachweise gebaut werden. Für Beta-Tags
+genügt ein bestandener Linux-Hardwarelauf mit einer dedizierten NVIDIA- oder
+AMD-GPU. RC-Tags benötigen zusätzlich einen bestandenen Lauf auf einem
+Linux-Rechner ohne dedizierte GPU. Beide Stufen legen den Nachweis in
+`release-evidence/<version>/hardware-summary.json` ab. Ein finaler
+`vMAJOR.MINOR.PATCH`-Tag wird durch
 `scripts/verify-release-gates.py` blockiert, bis alle Dateien vorhanden und ihre
 Pflichtmarker erfüllt sind.
 
 Das manuelle Desktopprotokoll steht in
-`docs/release-tests/linux-desktop-template.md`. Hardwareläufe werden auf einem
-selbst gehosteten Runner mit dem Workflow `Linux Hardware Validation` erzeugt.
-Der Runner benötigt die Labels `self-hosted`, `linux` und `hanluku-hardware`.
+`docs/release-tests/linux-desktop-template.md`. Hardwareläufe können direkt
+auf dem Testrechner mit `scripts/hardware-validation.py` oder mit dem Workflow
+`Linux Hardware Validation` ausgeführt werden. Der Workflow benötigt einen
+Runner mit den Labels `self-hosted`, `linux` und `hanluku-hardware`.
 Der Workflow startet jede Nacht einen fünfminütigen Smoke und sonntags einen
 achtstündigen Soak; beide Modi können zusätzlich manuell ausgelöst werden.
 

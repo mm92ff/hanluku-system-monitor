@@ -1,0 +1,14 @@
+{
+  "version": "1.2.0b1",
+  "passed": true,
+  "passed_profiles": [
+    "nvidia"
+  ],
+  "profile_evidence": {
+    "nvidia": "release-evidence/1.2.0b1/nvidia-smoke.json"
+  },
+  "artifact_references": [
+    "https://github.com/mm92ff/hanluku-system-monitor/actions/runs/47687335367/artifacts/16003802587",
+    "https://github.com/mm92ff/hanluku-system-monitor/actions/runs/47687335367/artifacts/16003766830"
+  ]
+}

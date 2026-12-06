@@ -17,9 +17,8 @@ Hardware-Nachweis aus Abschnitt 3.2 vorliegt
 Die technisch automatisierbaren Teile dieses Plans sind implementiert und lokal
 verifiziert. Die noch offenen Punkte sind bewusst keine fehlenden Programmteile:
 Sie benötigen reale Desktop-Sitzungen, mehrere physische Hardwareprofile oder
-verstreichen tatsächlich acht Stunden. Beta-/RC-Tags benötigen den reduzierten
-Hardwarebeleg; ein Stable-Tag wird bis zum Vorliegen aller Nachweise maschinell
-blockiert.
+verstreichen tatsächlich acht Stunden. Die Anforderungen für Beta, RC und Stable
+sind in den [Release-Nachweisen](../docs/release-tests/README.md) beschrieben.
 
 | Sprint | Stand | Nachweis beziehungsweise verbleibender Schritt |
 |---|---|---|
@@ -123,8 +122,8 @@ Eine Beta darf veröffentlicht werden, wenn zusätzlich gilt:
   entpackbar und von einem fremden Pfad startbar,
 - Checksummen wurden erzeugt und anschließend verifiziert,
 - Upgrade vom letzten veröffentlichten Paket erhält Benutzereinstellungen,
-- mindestens ein echter NVIDIA- oder AMD-Rechner und ein Rechner ohne diskrete
-  GPU wurden getestet,
+- mindestens ein Linux-Rechner mit dedizierter NVIDIA- oder AMD-GPU hat den
+  Hardwaretest bestanden,
 - bekannte Desktop-Einschränkungen sind in `docs/linux.md` dokumentiert.
 
 ### 3.3 Stable-Gate

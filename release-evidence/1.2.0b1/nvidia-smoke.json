@@ -1,0 +1,37 @@
+{
+  "version": "1.2.0b1",
+  "source_commit": "5deef23aa8e85ff89806f3af52a872d06e2cbe84",
+  "hardware_profile": "nvidia",
+  "gpu": "NVIDIA GeForce GTX 1080 Ti",
+  "gpu_provider": "nvidia_nvml",
+  "nvidia_driver": "580.196.07",
+  "environment": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.12.13",
+    "desktop_mode": "x11",
+    "desktop": "X-Cinnamon",
+    "session_type": "x11"
+  },
+  "started_at": "2026-12-06T18:56:24.559605+00:00",
+  "finished_at": "2026-12-06T19:01:25.384674+00:00",
+  "duration_seconds": 300.825,
+  "required_roles": [
+    "gpu_core_temp",
+    "gpu_load"
+  ],
+  "missing_roles": [],
+  "metrics": {
+    "reads": 298,
+    "refreshes": 4,
+    "values": 4470,
+    "sensor_errors": 0,
+    "exceptions": 0,
+    "success_rate": 1.0,
+    "latency_ms_p95": 14.9961,
+    "rss_growth_mb": 19.816,
+    "open_handle_growth": 6
+  },
+  "raw_report_sha256": "df5940b85797004047b8efa042eeba81a29c46ee48cd4a358d825777a623f240",
+  "passed": true
+}

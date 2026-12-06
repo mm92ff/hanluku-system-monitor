@@ -19,6 +19,7 @@ The latest tagged version currently available in the repository is `v1.1.1-beta`
 - Added Linux AppImage builds and runtime smoke tests to CI alongside the Debian package, portable Linux archive and versioned Windows EXE.
 - Added the AppImage to the verified release checksums and configured GitHub to mark beta tags as prereleases.
 - Encoded Debian prerelease package versions so a stable version sorts after its beta.
+- Required one passing Linux hardware run with a discrete NVIDIA or AMD GPU for beta releases.
 
 ### Development
 

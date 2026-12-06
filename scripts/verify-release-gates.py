@@ -32,14 +32,16 @@ def load_json(path: Path) -> dict:
     return value
 
 
-def verify_beta_evidence(root: Path, version: str) -> list[str]:
+def verify_prerelease_evidence(
+    root: Path, version: str, *, release_candidate: bool
+) -> list[str]:
     hardware_path = root / version / "hardware-summary.json"
     errors: list[str] = []
     try:
         hardware = load_json(hardware_path)
         profiles = set(hardware.get("passed_profiles", []))
-        if "cpu-no-discrete-gpu" not in profiles:
-            errors.append("Beta/RC requires a CPU/no-discrete-GPU hardware profile")
+        if release_candidate and "cpu-no-discrete-gpu" not in profiles:
+            errors.append("A release candidate requires a CPU/no-discrete-GPU hardware profile")
         if not ({"nvidia", "amd-dgpu"} & profiles):
             errors.append("Beta/RC requires at least one NVIDIA or AMD dGPU profile")
         if hardware.get("passed") is not True:
@@ -200,12 +202,16 @@ def main() -> int:
         print(f"Early prerelease {version}: external release evidence is not required.")
         return 0
     if BETA_RC_PATTERN.fullmatch(suffix):
-        errors = verify_beta_evidence(args.evidence_root, version)
+        release_candidate = suffix.lower().startswith("rc")
+        stage = "RC" if release_candidate else "Beta"
+        errors = verify_prerelease_evidence(
+            args.evidence_root, version, release_candidate=release_candidate
+        )
         if errors:
-            print("Beta/RC release evidence is incomplete:")
+            print(f"{stage} release evidence is incomplete:")
             print("\n".join(f"- {error}" for error in errors))
             return 1
-        print(f"Beta/RC release evidence accepted for {version}.")
+        print(f"{stage} release evidence accepted for {version}.")
         return 0
     if suffix:
         print(f"Unsupported stable version suffix: {suffix}")

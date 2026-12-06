@@ -41,7 +41,16 @@ if (( ${#packages[@]} != 1 )); then
     exit 1
 fi
 release_deb="$(realpath "${packages[0]}")"
+package_name="${release_deb##*/}"
+application_version="${package_name#hanluku-system-monitor_}"
+application_version="${application_version%_*.deb}"
 expected_version="$(dpkg-deb --field "${release_deb}" Version)"
+if [[ "${application_version}" =~ ^([0-9]+(\.[0-9]+)*)([ab]|rc)([0-9]+)$ ]]; then
+    test "${expected_version}" = "${BASH_REMATCH[1]}~${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
+    dpkg --compare-versions "${expected_version}" lt "${BASH_REMATCH[1]}"
+else
+    test "${expected_version}" = "${application_version}"
+fi
 expected_architecture="$(dpkg --print-architecture)"
 test "$(dpkg-deb --field "${release_deb}" Package)" = "hanluku-system-monitor"
 test "$(dpkg-deb --field "${release_deb}" Architecture)" = "${expected_architecture}"
@@ -58,7 +67,7 @@ if dpkg-deb --info "${corrupt_deb}" >/dev/null 2>&1; then
     exit 1
 fi
 
-"${project_root}/scripts/build-legacy-test-deb.sh" "${legacy_deb}"
+bash "${project_root}/scripts/build-legacy-test-deb.sh" "${legacy_deb}"
 mkdir -p -- "${config_home}/Hanluku-system-monitor"
 cp "${project_root}/tests/fixtures/legacy-settings-v1.json" \
     "${config_home}/Hanluku-system-monitor/settings.json"
@@ -87,6 +96,8 @@ env -u LD_LIBRARY_PATH \
     HANLUKU_HARDWARE_PROVIDER=null \
     HANLUKU_SMOKE_TEST_MS=1000 \
     hanluku-system-monitor
+startup_lines="$(grep -F 'Starting Hanluku-system-monitor ' "${config_home}/Hanluku-system-monitor/monitor.log")"
+[[ "${startup_lines}" == *"Starting Hanluku-system-monitor ${application_version}" ]]
 
 env -u LD_LIBRARY_PATH \
     QT_QPA_PLATFORM=xcb \

@@ -37,7 +37,7 @@ test ! -e "${checkout_root}/.venv"
 
 echo "Testing first-time virtual-environment bootstrap..."
 HANLUKU_BOOTSTRAP_PYTHON="${bootstrap_python}" \
-    "${checkout_root}/scripts/run-dev-linux.sh" --setup-only
+    bash "${checkout_root}/scripts/run-dev-linux.sh" --setup-only
 test -x "${checkout_root}/.venv/bin/python"
 "${checkout_root}/.venv/bin/python" -c \
     'import hanluku_system_monitor, PySide6, psutil; print(hanluku_system_monitor.__version__)'
@@ -47,7 +47,7 @@ marker_timestamp="$(stat --format='%Y' "${environment_marker}")"
 sleep 1
 echo "Testing reuse of the existing virtual environment..."
 HANLUKU_BOOTSTRAP_PYTHON="${bootstrap_python}" \
-    "${checkout_root}/scripts/run-dev-linux.sh" --setup-only
+    bash "${checkout_root}/scripts/run-dev-linux.sh" --setup-only
 test "$(stat --format='%Y' "${environment_marker}")" = "${marker_timestamp}"
 
 echo "Testing repair of an incomplete virtual environment..."
@@ -57,7 +57,7 @@ if "${checkout_root}/.venv/bin/python" -c 'import psutil' >/dev/null 2>&1; then
     exit 1
 fi
 HANLUKU_BOOTSTRAP_PYTHON="${bootstrap_python}" \
-    "${checkout_root}/scripts/run-dev-linux.sh" --setup-only
+    bash "${checkout_root}/scripts/run-dev-linux.sh" --setup-only
 "${checkout_root}/.venv/bin/python" -c 'import psutil'
 
 echo "Testing controlled GUI startup through the Linux launcher..."
@@ -70,7 +70,7 @@ env \
     XDG_CACHE_HOME="${cache_root}" \
     HANLUKU_HARDWARE_PROVIDER=null \
     HANLUKU_SMOKE_TEST_MS=500 \
-    "${checkout_root}/scripts/run-dev-linux.sh"
+    bash "${checkout_root}/scripts/run-dev-linux.sh"
 
 echo "Testing desktop entry launch through GIO..."
 if "${checkout_root}/.venv/bin/python" -c 'import pytest, pytestqt' >/dev/null 2>&1; then
@@ -109,6 +109,6 @@ if grep -Fq "CRITICAL" "${launcher_log}"; then
 fi
 
 echo "Testing Linux project backup..."
-"${checkout_root}/create-project-backup.sh" --self-test
+bash "${checkout_root}/create-project-backup.sh" --self-test
 
 echo "Linux launcher and backup end-to-end tests passed."

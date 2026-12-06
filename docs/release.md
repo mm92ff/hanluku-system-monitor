@@ -5,18 +5,21 @@
 Die Version wird synchron in `pyproject.toml`,
 `src/hanluku_system_monitor/__init__.py` und `CHANGELOG.md` gepflegt. Ein Release
 wird aus einem signierten oder annotierten Tag im Format `v<PEP-440-Version>`
-gebaut, zum Beispiel `v1.1.1b0`. Vor dem Tag müssen beide nativen CI-Jobs grün
+gebaut, zum Beispiel `v1.2.0b1`. Vor dem Tag müssen beide nativen CI-Jobs grün
 sein und die manuellen Freigabegates im Portierungsplan dokumentiert werden.
 
 ```bash
-git tag -a v1.1.1b0 -m "Hanluku System Monitor 1.1.1 beta"
-git push origin v1.1.1b0
+python3 scripts/verify-release-version.py v1.2.0b1
+git tag -a v1.2.0b1 -m "Hanluku System Monitor 1.2.0 beta 1"
+git push origin v1.2.0b1
 ```
 
 Ein `v*`-Tag startet Linux- und Windows-Builds auf nativen Runnern. Erst wenn
 Tests, Artefakt-Smokes und der Debian-Lebenszyklustest bestanden sind, erstellt
-CI eine GitHub-Release mit `.deb`, portablem Linux-Archiv, Windows-EXE und
-SHA-256-Dateien. Abhängigkeiten werden auf Ubuntu 22.04 beziehungsweise dem
+CI eine GitHub-Release mit versionierter Windows-EXE, `.deb`, AppImage,
+portablem Linux-Archiv und SHA-256-Dateien. GitHub kennzeichnet Beta-Tags als
+Vorabversion. Die CI testet den AppImage-Start per Extraktion, damit der Test
+ohne einen FUSE-Mount läuft. Abhängigkeiten werden auf Ubuntu 22.04 beziehungsweise dem
 aktuellen Windows-Runner installiert; für byte-identische Builds wäre zusätzlich
 ein vollständig eingefrorener Dependency-/Runner-Snapshot nötig.
 
@@ -31,28 +34,37 @@ Release-Candidate-Nachweise fehlen.
 ## Lokaler Linux-Build
 
 ```bash
+python3 scripts/verify-release-version.py v1.2.0b1
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
-scripts/build-linux.sh
-scripts/build-deb.sh
-scripts/archive-linux.sh
+bash scripts/build-linux.sh
+bash scripts/build-deb.sh
+bash scripts/archive-linux.sh
+# Für einen ausdrücklich gewünschten AppImage-Build mit appimagetool im PATH
+.venv/bin/python scripts/build-appimage.py --reuse-bundle
 .venv/bin/python scripts/generate-checksums.py \
-  "dist/*.deb" "dist/*.tar.gz" --output dist/SHA256SUMS-linux.txt
+  "dist/*.deb" "dist/*.tar.gz" "dist/*.AppImage" --output dist/SHA256SUMS-linux.txt
 .venv/bin/python scripts/verify-checksums.py dist/SHA256SUMS-linux.txt
 ```
+
+Ohne AppImage-Build entfällt das AppImage-Muster beim Erstellen der Prüfsummen.
 
 Auf einem disposable Testsystem können anschließend dieselben Artefaktprüfungen
 wie in CI ausgeführt werden:
 
 ```bash
-scripts/test-linux-artifacts.sh
-HANLUKU_ALLOW_SYSTEM_PACKAGE_TEST=1 scripts/test-debian-lifecycle.sh
+bash scripts/test-linux-artifacts.sh dist 1.2.0b1
+HANLUKU_ALLOW_SYSTEM_PACKAGE_TEST=1 bash scripts/test-debian-lifecycle.sh
 ```
 
-Der zweite Befehl installiert und entfernt Systempakete und darf deshalb nicht
-auf einem produktiven Arbeitsplatz ausgeführt werden.
+Ohne AppImage-Build entfällt das Versionsargument beim ersten Befehl. Der
+zweite Befehl installiert und entfernt Systempakete und darf deshalb nicht auf
+einem produktiven Arbeitsplatz ausgeführt werden.
 
 ## Installation, Upgrade und Entfernung (`.deb`)
+
+Dateiname und Anwendung verwenden die Version `1.2.0b1`. Die Paketmetadaten
+verwenden `1.2.0~b1`, damit `apt` die spätere stabile `1.2.0` als Upgrade erkennt.
 
 ```bash
 sudo apt install ./dist/hanluku-system-monitor_<version>_<arch>.deb

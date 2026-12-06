@@ -25,6 +25,9 @@ def main() -> int:
     expected_tag = f"v{project_version}"
     if args.tag != expected_tag:
         raise SystemExit(f"Release tag must be {expected_tag}, got {args.tag}")
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    if not re.search(rf"^## \[{re.escape(project_version)}\](?:[ \t]|$)", changelog, re.MULTILINE):
+        raise SystemExit(f"CHANGELOG.md is missing the {project_version} section")
     print(f"Release version verified: {project_version}")
     return 0
 

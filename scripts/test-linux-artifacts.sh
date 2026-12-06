@@ -3,6 +3,7 @@ set -euo pipefail
 
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 dist_root="${1:-${project_root}/dist}"
+appimage_version="${2:-}"
 python_bin="${HANLUKU_PYTHON:-python3}"
 temporary_root="$(mktemp -d)"
 
@@ -63,3 +64,30 @@ if command -v xvfb-run >/dev/null 2>&1; then
 fi
 
 echo "Relocated Linux archive passed Auto, Null, Fake and available X11 smoke tests."
+
+if [[ -n "${appimage_version}" ]]; then
+    mapfile -t appimages < <(
+        find "${dist_root}" -maxdepth 1 -type f \
+            -name "Hanluku-System-Monitor-${appimage_version}-*.AppImage" -print
+    )
+    if (( ${#appimages[@]} != 1 )); then
+        echo "Expected exactly one AppImage for ${appimage_version}, found ${#appimages[@]}." >&2
+        exit 1
+    fi
+    appimage="${extract_root}/${appimages[0]##*/}"
+    install -m 0755 -- "${appimages[0]}" "${appimage}"
+    appimage_config="${config_root}/appimage"
+    (
+        cd "${outside_root}"
+        env -u LD_LIBRARY_PATH \
+            APPIMAGE_EXTRACT_AND_RUN=1 \
+            QT_QPA_PLATFORM=offscreen \
+            XDG_CONFIG_HOME="${appimage_config}" \
+            HANLUKU_HARDWARE_PROVIDER=null \
+            HANLUKU_SMOKE_TEST_MS=1000 \
+            timeout 60s "${appimage}"
+    )
+    startup_lines="$(grep -F 'Starting Hanluku-system-monitor ' "${appimage_config}/Hanluku-system-monitor/monitor.log")"
+    [[ "${startup_lines}" == *"Starting Hanluku-system-monitor ${appimage_version}" ]]
+    echo "Relocated AppImage ${appimage_version} passed its startup and version check."
+fi

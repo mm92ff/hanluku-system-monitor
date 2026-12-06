@@ -10,8 +10,21 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Verify build version and changelog
+        id: version
+        shell: bash
+        run: |
+          version=$(PYTHONPATH=src python3 -c 'from hanluku_system_monitor import __version__; print(__version__)')
+          tag="v${version}"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          python3 scripts/verify-release-version.py "$tag"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
@@ -27,7 +40,7 @@ jobs:
         run: |
           "$(go env GOPATH)/bin/actionlint" -color
       - name: Validate shell scripts and desktop entries
-        run: scripts/validate-project.sh
+        run: bash scripts/validate-project.sh
 
   tests:
     needs: validate
@@ -111,7 +124,7 @@ jobs:
           sudo apt-get install -y desktop-file-utils libnotify-bin python3-gi
       - name: Test clean launcher bootstrap, desktop entry and backup
         working-directory: Hanluku-system-monitor
-        run: HANLUKU_BOOTSTRAP_PYTHON="$(command -v python)" scripts/test-linux-launchers.sh
+        run: HANLUKU_BOOTSTRAP_PYTHON="$(command -v python)" bash scripts/test-linux-launchers.sh
       - name: Upload launcher diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -127,6 +140,7 @@ jobs:
     needs: [validate, tests, linux-launcher-e2e]
     env:
       QT_QPA_PLATFORM: offscreen
+      PROJECT_VERSION: ${{ needs.validate.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -135,15 +149,40 @@ jobs:
           cache: pip
       - name: Install project
         run: python -m pip install -e ".[dev]"
-      - name: Build Linux bundle and Debian package
+      - name: Install Linux runtime test dependencies
         run: |
-          HANLUKU_PYTHON=python scripts/build-linux.sh
-          HANLUKU_PYTHON=python scripts/build-deb.sh
-          HANLUKU_PYTHON=python scripts/archive-linux.sh
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-icccm4 libxcb-xinerama0 xauth xvfb
+      - name: Build Linux bundle, Debian package and portable archive
+        run: |
+          HANLUKU_PYTHON="$(command -v python)"
+          export HANLUKU_PYTHON
+          bash scripts/build-linux.sh
+          bash scripts/build-deb.sh
+          bash scripts/archive-linux.sh
+      - name: Package the Linux bundle as an AppImage
+        shell: bash
+        run: |
+          (
+            cd "$RUNNER_TEMP"
+            curl --fail --location --retry 3 --output appimagetool \
+              https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+            curl --fail --location --retry 3 --output appimage-runtime \
+              https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+            sha256sum --check <<'SUMS'
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  appimage-runtime
+          SUMS
+            chmod +x appimagetool
+          )
+          python scripts/build-appimage.py --reuse-bundle \
+            --appimagetool "$RUNNER_TEMP/appimagetool" --runtime-file "$RUNNER_TEMP/appimage-runtime"
       - name: Generate and verify checksums
         run: |
           python scripts/generate-checksums.py \
-            "dist/*.deb" "dist/*.tar.gz" \
+            "dist/*.deb" "dist/*.tar.gz" "dist/*.AppImage" \
             --output dist/SHA256SUMS-linux.txt
           python scripts/verify-checksums.py dist/SHA256SUMS-linux.txt
       - name: Smoke-test Linux bundle
@@ -151,10 +190,10 @@ jobs:
           RUN_LINUX_ARTIFACT_SMOKE: "1"
           SMOKE_LINUX_PATH: dist/hanluku-system-monitor/hanluku-system-monitor
         run: python -m pytest -q tests/test_linux_artifact_smoke.py
-      - name: Test relocated portable archive
-        run: scripts/test-linux-artifacts.sh
+      - name: Test relocated archive and AppImage
+        run: bash scripts/test-linux-artifacts.sh dist "$PROJECT_VERSION"
       - name: Test Debian install, fixture upgrade, migration, launch, remove and purge
-        run: scripts/test-debian-lifecycle.sh
+        run: bash scripts/test-debian-lifecycle.sh
       - uses: actions/upload-artifact@v4
         with:
           name: hanluku-linux
@@ -162,11 +201,14 @@ jobs:
             dist/hanluku-system-monitor/
             dist/*.deb
             dist/*.tar.gz
+            dist/*.AppImage
             dist/SHA256SUMS-linux.txt
 
   linux-runtime-ubuntu:
     runs-on: ubuntu-24.04
-    needs: linux-artifact
+    needs: [validate, linux-artifact]
+    env:
+      PROJECT_VERSION: ${{ needs.validate.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -180,14 +222,16 @@ jobs:
             desktop-file-utils libegl1 libgl1 libxkbcommon-x11-0 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-render-util0 libxcb-xinerama0 xauth xvfb
-      - name: Test portable archive on Ubuntu 24.04
-        run: scripts/test-linux-artifacts.sh
+      - name: Test portable archive and AppImage on Ubuntu 24.04
+        run: bash scripts/test-linux-artifacts.sh dist "$PROJECT_VERSION"
       - name: Test Debian lifecycle on Ubuntu 24.04
-        run: scripts/test-debian-lifecycle.sh
+        run: bash scripts/test-debian-lifecycle.sh
 
   linux-runtime-debian:
     runs-on: ubuntu-24.04
-    needs: linux-artifact
+    needs: [validate, linux-artifact]
+    env:
+      PROJECT_VERSION: ${{ needs.validate.outputs.version }}
     container: debian:12
     steps:
       - name: Install job prerequisites
@@ -203,10 +247,10 @@ jobs:
         with:
           name: hanluku-linux
           path: dist
-      - name: Test portable archive on Debian 12
-        run: scripts/test-linux-artifacts.sh
+      - name: Test portable archive and AppImage on Debian 12
+        run: bash scripts/test-linux-artifacts.sh dist "$PROJECT_VERSION"
       - name: Test Debian lifecycle on Debian 12
-        run: scripts/test-debian-lifecycle.sh
+        run: bash scripts/test-debian-lifecycle.sh
 
   windows-artifact:
     runs-on: windows-latest
@@ -223,15 +267,19 @@ jobs:
         shell: cmd
         run: create-project-backup.bat --self-test
       - name: Build Windows executable
-        shell: pwsh
-        run: |
-          $env:APP_NAME_OVERRIDE = "Hanluku_"
-          python -m PyInstaller --noconfirm --clean packaging/windows.spec
+        run: python -m PyInstaller --noconfirm --clean packaging/windows.spec
       - name: Smoke-test Windows executable
         env:
           RUN_EXE_SMOKE: "1"
-          SMOKE_EXE_PATH: dist/Hanluku_.exe
-        run: python -m pytest -q tests/test_exe_smoke.py
+          PROJECT_VERSION: ${{ needs.validate.outputs.version }}
+          SMOKE_EXE_PATH: dist/Hanluku-${{ needs.validate.outputs.version }}-Windows.exe
+        shell: pwsh
+        run: |
+          $versionInfo = (Get-Item -LiteralPath $env:SMOKE_EXE_PATH).VersionInfo
+          if ($versionInfo.FileVersion -cne $env:PROJECT_VERSION -or $versionInfo.ProductVersion -cne $env:PROJECT_VERSION) {
+            throw "EXE file and product versions must match $env:PROJECT_VERSION"
+          }
+          python -m pytest -q tests/test_exe_smoke.py
       - name: Generate checksums
         run: >-
           python scripts/generate-checksums.py "dist/*.exe"
@@ -273,10 +321,12 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, 'a') || contains(github.ref_name, 'b') || contains(github.ref_name, 'rc') || contains(github.ref_name, 'dev') }}
           fail_on_unmatched_files: true
           files: |
             release/linux/*.deb
             release/linux/*.tar.gz
+            release/linux/*.AppImage
             release/linux/SHA256SUMS-linux.txt
             release/windows/*.exe
             release/windows/SHA256SUMS-windows.txt

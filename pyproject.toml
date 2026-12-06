@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hanluku-system-monitor"
-version = "1.1.1b1"
+version = "1.2.0b1"
 description = "Customizable cross-platform system monitor overlay"
 readme = "README.md"
 requires-python = ">=3.11"

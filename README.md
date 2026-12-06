@@ -4,6 +4,40 @@ A highly customizable system-monitor overlay for Windows and Linux, built with P
 
 The project deliberately uses one repository and one shared application core. Windows hardware data comes from LibreHardwareMonitor; Linux combines kernel `hwmon`, NVIDIA NVML and AMD `amdgpu` sysfs data. Unsupported metrics are hidden according to detected capabilities.
 
+## Downloads and quick start
+
+Find published downloads on [GitHub Releases](https://github.com/mm92ff/hanluku-system-monitor/releases). The examples below apply once the `1.2.0b1` pre-release files are listed there.
+
+### Windows EXE
+
+Download `Hanluku-1.2.0b1-Windows.exe` and double-click it to start Hanluku. Windows may ask for administrator permission so LibreHardwareMonitor can read hardware sensors.
+
+### Linux AppImage
+
+For a portable start on x86-64 Linux, download the `.AppImage` and verify its checksum using its original filename. Then rename it to `Hanluku.AppImage` and run these commands in the download directory.
+
+```bash
+chmod +x ./Hanluku.AppImage
+./Hanluku.AppImage
+```
+
+### Debian, Ubuntu and Linux Mint
+
+On an amd64 system, download the `.deb` and run these commands in the download directory.
+
+```bash
+sudo apt install ./hanluku-system-monitor_1.2.0b1_amd64.deb
+hanluku-system-monitor
+```
+
+After installation, you can also open Hanluku from the application menu.
+
+For full widget positioning on Linux, use an X11 session or launch Hanluku through XWayland with `QT_QPA_PLATFORM=xcb`. Native Wayland limits global widget positioning.
+
+### Verify downloads
+
+Download the SHA-256 manifest for your platform from the same release as the package. On Windows, run `Get-FileHash .\Hanluku-1.2.0b1-Windows.exe -Algorithm SHA256` in PowerShell and compare the hash with `SHA256SUMS-windows.txt`. On Linux, keep the package and `SHA256SUMS-linux.txt` in the same directory and run `sha256sum --check --ignore-missing SHA256SUMS-linux.txt`.
+
 ## Development setup (Linux)
 
 Python 3.11 or 3.12 is required. X11 is the primary supported overlay environment; XWayland is recommended when the desktop session itself uses Wayland.
@@ -11,7 +45,7 @@ Python 3.11 or 3.12 is required. X11 is the primary supported overlay environmen
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
-scripts/run-dev-linux.sh
+bash scripts/run-dev-linux.sh
 ```
 
 Die GUI kann auch direkt per Doppelklick auf
@@ -30,7 +64,7 @@ lokale virtuelle Umgebung erstellt `create-project-backup.desktop`. Das dahinter
 liegende Skript kann auch direkt ausgeführt werden:
 
 ```bash
-./create-project-backup.sh
+bash create-project-backup.sh
 ```
 
 Das unverschlüsselte `.tar.gz`-Archiv wird im Projekt-Root abgelegt und nach der
@@ -45,24 +79,23 @@ env -u LD_LIBRARY_PATH .venv/bin/python -m pytest -q
 Build the portable Linux directory and a Debian package with:
 
 ```bash
-scripts/build-linux.sh
-scripts/build-deb.sh
+bash scripts/build-linux.sh
+bash scripts/build-deb.sh
 ```
 
-Build an AppImage from the current source (requires `appimagetool`):
+Build an AppImage from the current source with `appimagetool` available on your `PATH`.
 
 ```bash
-.venv/bin/python scripts/build-appimage.py --desktop-copy
+.venv/bin/python scripts/build-appimage.py
 ```
 
-Outputs are written to `dist/`. The Linux bundle uses `~/.config/Hanluku-system-monitor` by default and honors `XDG_CONFIG_HOME`.
+Outputs are written to `dist/`. Add `--desktop-copy` to also copy the AppImage to your desktop. See the [release guide](docs/release.md) for version checks and the full build procedure. The Linux bundle uses `~/.config/Hanluku-system-monitor` by default and honors `XDG_CONFIG_HOME`.
 
 Linux sensor notes:
 
 - CPU, motherboard and storage temperatures require readable kernel `hwmon` entries.
 - NVIDIA metrics use NVML through `nvidia-ml-py` and require a working NVIDIA driver.
 - AMD GPU metrics use the `amdgpu` DRM/sysfs interface.
-- Native Wayland cannot guarantee global widget positioning. The application reports this limitation; use an X11 session or launch Qt through XWayland (`QT_QPA_PLATFORM=xcb`) for the full overlay behavior.
 
 ## Development setup (Windows)
 
@@ -215,5 +248,5 @@ This project is licensed under the Mozilla Public License 2.0.
 
 - When the font is switched for Retina displays, or when many widgets are frequently updated, memory usage increases to 250 MB. To reduce alerts from the Performance Manager, set a new baseline in Configuration ► Performance Settings... or deactivate it.
   
-- For HDD temperatures, the program must be started with administrator rights.
+- On Windows, administrator rights are required to read HDD temperatures through LibreHardwareMonitor.
 - On Linux, administrator/root execution is neither required nor recommended. Sensor availability follows the permissions exported by the kernel and drivers.

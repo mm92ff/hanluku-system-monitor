@@ -6,6 +6,20 @@ The latest tagged version currently available in the repository is `v1.1.1-beta`
 
 ## [Unreleased]
 
+## [1.2.0b1]
+
+### Added
+
+- Added Linux support alongside Windows, with native sensor providers for hwmon, NVIDIA NVML and AMD amdgpu. Added cross-platform autostart and migration for existing custom sensors.
+- Added CPU clock and load peaks, GPU load, RAM temperature, configurable fan RPM widgets and expanded history and CSV exports.
+- Added grouped widget visibility, undo for hiding widgets and recovery on the primary monitor.
+
+### Packaging
+
+- Added Linux AppImage builds and runtime smoke tests to CI alongside the Debian package, portable Linux archive and versioned Windows EXE.
+- Added the AppImage to the verified release checksums and configured GitHub to mark beta tags as prereleases.
+- Encoded Debian prerelease package versions so a stable version sorts after its beta.
+
 ### Development
 
 - Added a repository-local Windows VM runbook, report template and mandatory AGENTS.md entry point.

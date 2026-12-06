@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from hanluku_system_monitor import __version__
 
 
 @pytest.mark.smoke
@@ -17,8 +18,7 @@ def test_built_exe_starts_without_immediate_crash(tmp_path):
     exe_path = Path(os.environ.get("SMOKE_EXE_PATH", "SystemMonitorOverlay.exe"))
     if not exe_path.is_absolute():
         exe_path = Path.cwd() / exe_path
-    if not exe_path.exists():
-        pytest.skip(f"Executable not found: {exe_path}")
+    assert exe_path.is_file(), f"Executable not found: {exe_path}"
 
     environment = os.environ.copy()
     environment.update({
@@ -38,5 +38,9 @@ def test_built_exe_starts_without_immediate_crash(tmp_path):
     logs = list(tmp_path.rglob("monitor.log"))
     assert len(logs) == 1, "The EXE must create its own fresh startup log."
     log = logs[0].read_text(encoding="utf-8")
+    assert any(
+        line.endswith(f"Starting Hanluku-system-monitor {__version__}")
+        for line in log.splitlines()
+    )
     assert "SystemMonitor ist bereit" in log
     assert "CRITICAL" not in log

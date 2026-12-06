@@ -5,12 +5,14 @@ project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python_bin="${HANLUKU_PYTHON:-${project_root}/.venv/bin/python}"
 app_dir="${project_root}/dist/hanluku-system-monitor"
 version="$("${python_bin}" -c 'from importlib.metadata import version; print(version("hanluku-system-monitor"))')"
+# Debian sorts the stable version after a suffix beginning with a tilde.
+debian_version="$(sed -E 's/^([0-9]+(\.[0-9]+)*)([ab]|rc)([0-9]+)$/\1~\3\4/' <<< "${version}")"
 architecture="$(dpkg --print-architecture)"
 package_root="$(mktemp -d)"
 trap 'rm -rf "${package_root}"' EXIT
 
 if [[ ! -x "${app_dir}/hanluku-system-monitor" ]]; then
-    "${project_root}/scripts/build-linux.sh"
+    bash "${project_root}/scripts/build-linux.sh"
 fi
 
 install -d \
@@ -37,7 +39,7 @@ gzip -9 -c "${project_root}/CHANGELOG.md" \
     > "${package_root}/usr/share/doc/hanluku-system-monitor/changelog.gz"
 
 sed \
-    -e "s/@VERSION@/${version}/" \
+    -e "s/@VERSION@/${debian_version}/" \
     -e "s/@ARCH@/${architecture}/" \
     "${project_root}/packaging/debian-control.in" \
     > "${package_root}/DEBIAN/control"

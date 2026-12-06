@@ -58,6 +58,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - name: Install Linux Qt runtime dependency
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1
       - name: Install project
         run: python -m pip install -e ".[dev]"
       - name: Run tests
@@ -85,6 +90,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Install Linux Qt runtime dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1
       - name: Install project
         run: python -m pip install -e ".[dev]"
       - name: Measure coverage baseline
@@ -121,7 +130,7 @@ jobs:
       - name: Install desktop test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y desktop-file-utils libnotify-bin python3-gi
+          sudo apt-get install -y desktop-file-utils libegl1 libnotify-bin python3-gi
       - name: Test clean launcher bootstrap, desktop entry and backup
         working-directory: Hanluku-system-monitor
         run: HANLUKU_BOOTSTRAP_PYTHON="$(command -v python)" bash scripts/test-linux-launchers.sh

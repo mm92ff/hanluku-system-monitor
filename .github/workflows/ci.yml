@@ -310,8 +310,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify release tag and project version
         run: |
-          test "$(git cat-file -t "${GITHUB_REF_NAME}")" = tag
-          release_commit="$(git rev-list -n 1 "${GITHUB_REF_NAME}")"
+          # A shallow checkout may point the tag ref directly at the commit.
+          git fetch --no-tags --depth=1 origin "+${GITHUB_REF}:${GITHUB_REF}"
+          if [[ "$(git cat-file -t "${GITHUB_REF}")" != tag ]]; then
+            echo "::error::Release tag ${GITHUB_REF_NAME} must be annotated or signed."
+            exit 1
+          fi
+          release_commit="$(git rev-parse "${GITHUB_REF}^{commit}")"
+          if [[ "${release_commit}" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Release tag ${GITHUB_REF_NAME} points to a different commit than the checkout."
+            exit 1
+          fi
           python scripts/verify-release-version.py "${GITHUB_REF_NAME}"
           python scripts/verify-release-gates.py \
             "${GITHUB_REF_NAME}" --commit "${release_commit}"

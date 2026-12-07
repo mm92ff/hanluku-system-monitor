@@ -17,12 +17,12 @@ git push origin v1.2.0b1
 
 Ein `v*`-Tag startet Linux- und Windows-Builds auf nativen Runnern. Erst wenn
 Tests, Artefakt-Smokes und der Debian-Lebenszyklustest bestanden sind, erstellt
-CI eine GitHub-Release mit versionierter Windows-EXE, `.deb`, AppImage,
-portablem Linux-Archiv und SHA-256-Dateien. GitHub kennzeichnet Beta-Tags als
-Vorabversion. Die CI testet den AppImage-Start per Extraktion, damit der Test
-ohne einen FUSE-Mount läuft. Abhängigkeiten werden auf Ubuntu 22.04 beziehungsweise dem
-aktuellen Windows-Runner installiert; für byte-identische Builds wäre zusätzlich
-ein vollständig eingefrorener Dependency-/Runner-Snapshot nötig.
+die CI einen regulären GitHub-Release mit versionierter Windows-EXE, `.deb`,
+AppImage, portablem Linux-Archiv und SHA-256-Dateien und setzt ihn als **Latest**.
+Die CI testet den AppImage-Start per Extraktion, damit der Test ohne einen
+FUSE-Mount läuft. Die Build-Abhängigkeiten werden auf Ubuntu 22.04 und dem
+aktuellen Windows-Runner installiert. Byte-identische Builds würden zusätzlich
+einen vollständig eingefrorenen Stand der Abhängigkeiten und Runner erfordern.
 
 Alpha-/Dev-Versionen dürfen ohne externe Nachweise veröffentlicht werden.
 Für Beta-Tags genügt ein bestandener Linux-Hardwarelauf mit einer dedizierten

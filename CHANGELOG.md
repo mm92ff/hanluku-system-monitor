@@ -2,9 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-The latest tagged version currently available in the repository is `v1.1.1-beta`.
+Published versions are listed on [GitHub Releases](https://github.com/mm92ff/hanluku-system-monitor/releases).
 
 ## [Unreleased]
+
+### Packaging
+
+- Publish tagged builds as regular GitHub releases and mark them as Latest.
 
 ## [1.2.0b1]
 

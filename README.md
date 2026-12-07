@@ -6,7 +6,7 @@ The project deliberately uses one repository and one shared application core. Wi
 
 ## Downloads and quick start
 
-Find published downloads on [GitHub Releases](https://github.com/mm92ff/hanluku-system-monitor/releases). The examples below apply once the `1.2.0b1` pre-release files are listed there.
+Download Hanluku from the [latest GitHub release](https://github.com/mm92ff/hanluku-system-monitor/releases/latest). The examples below use the filenames from [release `1.2.0b1`](https://github.com/mm92ff/hanluku-system-monitor/releases/tag/v1.2.0b1).
 
 ### Windows EXE
 
